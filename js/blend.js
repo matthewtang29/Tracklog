@@ -4,7 +4,7 @@
 // run against everyone in the database, not just the person being viewed.
 
 import { Cancelled } from "./database.js";
-import { nf, el, renderSongList, addSqlToggle } from "./render.js";
+import { nf, el, renderSongList } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -185,7 +185,6 @@ function downloadList() {
 export async function resetBlend(next) {
   ctx = next;
   members = new Set(next.db.stats.people.map((p) => p.id));
-  addSqlToggle($("blend"), [next.queries.blend_match, next.queries.blend_artists, next.queries.blend_playlist].join("\n\n"));
   await draw();
 }
 

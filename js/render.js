@@ -171,13 +171,3 @@ export function renderMonths(out, rows, exportDate) {
   });
   out.append(bars, labels);
 }
-
-export function addSqlToggle(card, sql) {
-  let details = card.querySelector("details.sql");
-  if (!details) {
-    details = el("details", "sql");
-    details.append(el("summary", null, "Show SQL →"), el("pre"));
-    card.append(details);
-  }
-  details.querySelector("pre").textContent = sql;
-}
