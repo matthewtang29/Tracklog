@@ -4,7 +4,7 @@
 // art choice, navigation and the SQL console.
 
 import { loadSqlFiles, Library, Cancelled } from "./database.js";
-import { nf, pct, fmtDate, el, renderSongList, renderArtists, renderPlaylists, renderGenres, renderTable, renderMonths, addSqlToggle } from "./render.js";
+import { nf, pct, fmtDate, el, renderSongList, renderArtists, renderPlaylists, renderGenres, renderTable, renderMonths } from "./render.js";
 import { artChoice, artEnabled, setArtChoice, clearSavedData, cancelPending, setProgressListener } from "./artwork.js";
 import { sampleLibrary, sampleFriend, sampleCover } from "./sample-library.js";
 import { resetSuggest } from "./suggest.js";
@@ -105,7 +105,6 @@ async function renderAll() {
       case "most_skipped": renderSongList(out, rows, { art, value: (r) => [pct(r.skip_rate), `${nf.format(r.skips)} skips`] }); break;
       case "added_by_month": renderMonths(out, rows, viewed().exportDate); break;
     }
-    addSqlToggle(panel, Q[key]);
   });
 
   // Hero: big hours number + one sentence
