@@ -319,3 +319,4 @@ dialog h2 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
 .blend-section { display: grid; gap: 10px; }
 .blend-section h3 { font-size: 13px; font-weight: 600; }
 .blend-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.blend-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
