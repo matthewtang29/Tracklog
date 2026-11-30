@@ -4,7 +4,7 @@
 // art choice, navigation and the SQL console.
 
 import { loadSqlFiles, Library, Cancelled } from "./database.js";
-import { nf, pct, fmtDate, el, renderSongList, renderArtists, renderPlaylists, renderGenres, renderTable, renderMonths, addSqlToggle } from "./render.js";
+import { nf, pct, CARD_FAILED, fmtDate, el, renderSongList, renderArtists, renderPlaylists, renderGenres, renderTable, renderMonths, addSqlToggle } from "./render.js";
 import { artChoice, artEnabled, setArtChoice, clearSavedData, cancelPending, setProgressListener } from "./artwork.js";
 import { sampleLibrary, sampleFriend, sampleCover } from "./sample-library.js";
 import { resetSuggest } from "./suggest.js";
@@ -91,7 +91,8 @@ async function renderAll() {
     const out = panel.querySelector("[data-out]");
     const rows = results.get(key);
     if (!Array.isArray(rows)) {
-      out.replaceChildren(el("p", "empty", "This query failed: " + (rows?.message || "unknown error")));
+      console.error(`Card "${key}" failed:`, rows);
+      out.replaceChildren(el("p", "empty", CARD_FAILED));
       return;
     }
     switch (key) {
@@ -293,7 +294,10 @@ async function viewPerson(index) {
     await resetSuggest({ db, queries: state.sql.queries, params, art: currentArt });
     runUserQuery();
   } catch (e) {
-    if (!(e instanceof Cancelled)) setMessage("Couldn't switch: " + e.message, true);
+    if (!(e instanceof Cancelled)) {
+      console.error("Switching people failed:", e);
+      setMessage(`Couldn't show ${state.people[index]?.name || "that person"}. Try again, or reload the page.`, true);
+    }
   } finally {
     if (db === state.db) setBusy(false);
   }

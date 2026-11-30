@@ -4,7 +4,7 @@
 // run against everyone in the database, not just the person being viewed.
 
 import { Cancelled } from "./database.js";
-import { nf, el, renderSongList, addSqlToggle } from "./render.js";
+import { nf, el, CARD_FAILED, renderSongList, addSqlToggle } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -135,7 +135,8 @@ async function draw() {
     out.replaceChildren(...parts);
   } catch (e) {
     if (e instanceof Cancelled || mine !== run) return;
-    out.replaceChildren(el("p", "empty", "This query failed: " + e.message));
+    console.error("Blend failed:", e);
+    out.replaceChildren(el("p", "empty", CARD_FAILED));
   }
 }
 
