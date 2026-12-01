@@ -6,6 +6,8 @@ import { attachArtwork } from "./artwork.js";
 export const nf = new Intl.NumberFormat("en");
 
 export const pct = (x) => (x == null || isNaN(x)) ? "—" : (x * 100).toFixed(1) + "%";
+// Shown on a card whose query fails. The real error goes to the console, not to visitors.
+export const CARD_FAILED = "This card couldn't load. Reload the page to try again.";
 
 export function fmtDate(s) {
   if (!s) return "—";

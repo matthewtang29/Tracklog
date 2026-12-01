@@ -3,7 +3,7 @@
 // and this picks one at random, with higher-ranked songs more likely.
 
 import { Cancelled } from "./database.js";
-import { nf, fmtDate, el, renderSongList } from "./render.js";
+import { nf, fmtDate, CARD_FAILED, el, renderSongList } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["favourite", "forgotten", "barely"];
@@ -139,7 +139,8 @@ async function pick(asked) {
     out.replaceChildren(row, reason);
   } catch (e) {
     if (e instanceof Cancelled || run !== pickRun) return;
-    out.replaceChildren(el("p", "empty", "This query failed: " + e.message));
+    console.error("Pick a song failed:", e);
+    out.replaceChildren(el("p", "empty", CARD_FAILED));
   }
 }
 
