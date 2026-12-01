@@ -3,7 +3,7 @@
 // and this picks one at random, with higher-ranked songs more likely.
 
 import { Cancelled } from "./database.js";
-import { nf, fmtDate, CARD_FAILED, el, renderSongList, addSqlToggle } from "./render.js";
+import { nf, fmtDate, CARD_FAILED, el, renderSongList } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["favourite", "forgotten", "barely"];
@@ -168,7 +168,6 @@ export async function resetSuggest(next) {
   recent = [];
   pickRun++;
   $("pick-out").replaceChildren(el("p", "empty", "Answer the questions and press Pick a song."));
-  addSqlToggle($("pick"), next.queries.suggest);
   try {
     const { rows } = await next.db.query(next.queries.suggest_vibes);
     if (ctx !== next) return;

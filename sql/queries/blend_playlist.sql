@@ -60,4 +60,4 @@ picks AS (
 SELECT song_key, title, artist, album, from_id, fans, turn
 FROM (SELECT * FROM shared UNION ALL SELECT * FROM picks)
 ORDER BY turn, from_id IS NOT NULL, from_id
-LIMIT 30;
+LIMIT 50;

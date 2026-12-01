@@ -4,7 +4,7 @@
 // run against everyone in the database, not just the person being viewed.
 
 import { Cancelled } from "./database.js";
-import { nf, el, CARD_FAILED, renderSongList, addSqlToggle } from "./render.js";
+import { nf, el, CARD_FAILED, renderSongList } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -124,13 +124,26 @@ async function draw() {
     const copy = el("button", "btn quiet small", "Copy song list");
     copy.type = "button";
     copy.addEventListener("click", () => copyList(copy));
-    head.append(copy);
+    const save = el("button", "btn quiet small", "Download playlist");
+    save.type = "button";
+    save.disabled = !songs.length;
+    save.addEventListener("click", downloadList);
+    const buttons = el("div", "blend-buttons");
+    buttons.append(copy, save);
+    head.append(buttons);
     const list = el("div", "list");
     if (songs.length) {
       renderSongList(list, songs, { ranked: true, art: ctx.art(), value: (r) => songLabel(r, members.size) });
     } else list.append(el("p", "empty", "No played songs to mix yet."));
+    const howTo = el("p", "fine");
+    const site = el("a", null, "TuneMyMusic");
+    site.href = "https://www.tunemymusic.com/";
+    site.target = "_blank";
+    site.rel = "noopener noreferrer";
+    howTo.append("To add it to Spotify or Apple Music: click Download playlist, then upload the file at ", site,
+      " (free), sign in to your service and it builds the playlist. It's a one-time copy, so download it again when your Blend changes.");
     mix.append(head, el("p", "fine", "Takes turns: a song more than one of you plays, then a pick from each person. " +
-      "Songs are matched across Apple Music and Spotify by title and main artist."), list);
+      "Songs are matched across Apple Music and Spotify by title and main artist."), list, howTo);
     parts.push(mix);
     out.replaceChildren(...parts);
   } catch (e) {
@@ -152,11 +165,27 @@ async function copyList(button) {
   setTimeout(() => { button.textContent = "Copy song list"; }, 2000);
 }
 
+// One song per row, with the columns playlist transfer sites look for.
+// The BOM makes Excel open accented names correctly.
+function downloadList() {
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["Track Name", "Artist Name", "Album Name"], ...lastSongs.map((r) => [r.title, r.artist, r.album])];
+  const csv = "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  const names = [...members].sort((a, b) => a - b).map(nameOf);
+  const slug = names.join("-").toLowerCase().normalize("NFD").replace(/[^a-z0-9-]+/g, "") || "friends";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `tracklog-blend-${slug}.csv`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 /** Call after a database loads: everyone starts in the blend. */
 export async function resetBlend(next) {
   ctx = next;
   members = new Set(next.db.stats.people.map((p) => p.id));
-  addSqlToggle($("blend"), [next.queries.blend_match, next.queries.blend_artists, next.queries.blend_playlist].join("\n\n"));
   await draw();
 }
 
