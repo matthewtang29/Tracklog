@@ -1,10 +1,12 @@
 -- A song by the pair's top shared artist, used to look up an album when no file named one.
-SELECT t.title, a.name AS artist
-FROM listening l JOIN tracks t ON t.id = l.track_id JOIN artists a ON a.id = l.artist_id
-WHERE l.blend_id = $1
-GROUP BY l.artist_id, l.track_id, t.title, a.name
-ORDER BY (SELECT CASE WHEN count(DISTINCT s.seat) = 2 THEN least(
-            sum(s.share) FILTER (WHERE s.seat = 1), sum(s.share) FILTER (WHERE s.seat = 2)) ELSE 0 END
-          FROM listening s WHERE s.blend_id = $1 AND s.artist_id = l.artist_id) DESC,
-         count(*) DESC, sum(l.share) DESC, l.track_id
-LIMIT 1
+WITH songs AS (
+  SELECT artist_id, track_id, title, artist,
+         COALESCE(sum(share) FILTER (WHERE seat = 1), 0) AS s1,
+         COALESCE(sum(share) FILTER (WHERE seat = 2), 0) AS s2
+  FROM listening WHERE blend_id = $1 GROUP BY artist_id, track_id, title, artist
+)
+SELECT title, artist FROM (
+  SELECT *, least(sum(s1) OVER artist, sum(s2) OVER artist) AS artist_both
+  FROM songs WINDOW artist AS (PARTITION BY artist_id)
+) s
+ORDER BY artist_both DESC, least(s1, s2) DESC, s1 + s2 DESC, track_id LIMIT 1

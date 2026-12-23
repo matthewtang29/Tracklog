@@ -1,4 +1,4 @@
-SELECT b.id, b.code, b.status, b.score, b.match_kind AS "matchKind", b.album_id AS "albumId",
+SELECT b.id, b.code, b.status, b.score, b.match_kind AS "matchKind", b.album_id AS "albumId", b.results,
        (b.art_checked_at IS NULL OR b.art_checked_at < now() - interval '1 minute') AS "artDue",
        COALESCE(al.verified, false) AS verified,
        CASE WHEN al.id IS NOT NULL THEN jsonb_build_object(

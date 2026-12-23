@@ -22,8 +22,13 @@ export const joinSchema = z.object({
     title: text(300).pipe(z.string().min(1)),
     artist: text(300).pipe(z.string().min(1)),
     album: text(300).nullable().transform((a) => a || null),
-    plays: z.number().int().min(1).max(1_000_000),
-  })).min(MIN_TRACKS, `Add at least ${MIN_TRACKS} songs.`).max(MAX_TRACKS),
+    genre: text(100).nullable().transform((g) => g || null),
+    plays: z.number().int().min(0).max(1_000_000),
+    skips: z.number().int().min(0).max(1_000_000),
+    listenedMs: z.number().int().min(0).max(1e12),
+    loved: z.boolean(),
+    lastPlayed: z.iso.date().nullable(),
+  })).min(MIN_TRACKS, `That library has fewer than ${MIN_TRACKS} songs.`).max(MAX_TRACKS, "That library is too big to blend."),
 });
 
 export const codeSchema = z.string().regex(/^[a-z2-9]{10}$/);

@@ -17,7 +17,10 @@ const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const loadSql = (name: string) => readFileSync(path(`./sql/${name}.sql`), "utf8");
 export const SQL = {
   saveTracks: loadSql("save_tracks"), match: loadSql("match"), topSharedSong: loadSql("top_shared_song"),
-  playlist: loadSql("playlist"), sharedArtists: loadSql("shared_artists"), blend: loadSql("blend"), pond: loadSql("pond"),
+  playlist: loadSql("playlist"), blend: loadSql("blend"), pond: loadSql("pond"),
+  totals: loadSql("totals"), topArtists: loadSql("top_artists"), topSongs: loadSql("top_songs"), topAlbums: loadSql("top_albums"),
+  genres: loadSql("genres"), forgotten: loadSql("forgotten"), skipped: loadSql("skipped"), discover: loadSql("discover"),
+  togetherCounts: loadSql("together_counts"), togetherArtists: loadSql("together_artists"), togetherSongs: loadSql("together_songs"),
 };
 
 function openPostgres(connectionString: string): Db {

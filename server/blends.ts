@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { albumKey, artistKey, titleKey } from "../shared/normalize.ts";
-import type { Album, Blend, JoinInput, MatchKind, Person, PlaylistTrack, PondPage, PondPair, SeatTicket, TrackInput } from "../shared/types.ts";
+import type { Album, Blend, JoinInput, MatchKind, Person, PersonAnalysis, PlaylistTrack, PondPage, PondPair, SeatTicket, Together, TrackInput } from "../shared/types.ts";
 import type { Catalog, CatalogAlbum } from "./catalog.ts";
 import { SQL, type Db, type Queryable } from "./db.ts";
 
@@ -29,6 +29,11 @@ export function prepareTracks(tracks: TrackInput[]) {
     const seen = byKey.get(key);
     if (!seen) { byKey.set(key, row); continue; }
     seen.plays += row.plays;
+    seen.skips += row.skips;
+    seen.listenedMs += row.listenedMs;
+    seen.loved ||= row.loved;
+    seen.genre ??= row.genre;
+    if (row.lastPlayed && (!seen.lastPlayed || row.lastPlayed > seen.lastPlayed)) seen.lastPlayed = row.lastPlayed;
     if (!seen.album) { seen.album = row.album; seen.albumKey = row.albumKey; }
   }
   return [...byKey.values()];
@@ -39,7 +44,7 @@ const withKeys = (t: TrackInput) => ({
 
 async function seatPerson(q: Queryable, blendId: number, seat: 1 | 2, input: JoinInput): Promise<string> {
   const tracks = prepareTracks(input.tracks);
-  if (tracks.length < 5) throw new ApiError(400, "invalid", "Add at least 5 different songs.");
+  if (tracks.length < 5) throw new ApiError(400, "invalid", "That library has fewer than 5 different songs.");
   const token = randomBytes(24).toString("base64url");
   const [row] = await q.query<{ id: number }>(
     `INSERT INTO participants (blend_id, seat, name, service, duck, show_in_pond, token_hash)
@@ -49,9 +54,10 @@ async function seatPerson(q: Queryable, blendId: number, seat: 1 | 2, input: Joi
   return token;
 }
 
+type Results = { playlist: PlaylistTrack[]; analysis: [PersonAnalysis, PersonAnalysis]; together: Together };
 interface BlendRow {
   id: number; code: string; status: "waiting" | "complete"; score: number; matchKind: MatchKind; albumId: number | null;
-  artDue: boolean; verified: boolean; album: Album | null; people: Person[]; public: boolean;
+  artDue: boolean; verified: boolean; album: Album | null; people: Person[]; public: boolean; results: Results | null;
 }
 
 export function blendService(db: Db, catalog: Catalog) {
@@ -97,6 +103,36 @@ export function blendService(db: Db, catalog: Catalog) {
 
   const load = async (code: string) => (await db.query<BlendRow>(SQL.blend, [code]))[0];
 
+  /** Every number on the result page, worked out in SQL from both full libraries. */
+  async function analyze(id: number): Promise<Results> {
+    type Seated<T> = T & { seat: 1 | 2 };
+    const run = <T>(sql: string) => db.query<T>(sql, [id]);
+    const [playlist, totals, topArtists, topSongs, topAlbums, genres, forgotten, skipped, discover, [counts], artists, songs] = await Promise.all([
+      run<PlaylistTrack>(SQL.playlist),
+      run<Seated<Pick<PersonAnalysis, "songs" | "artists" | "albums" | "plays" | "skips" | "hours" | "loved" | "unplayed">>>(SQL.totals),
+      run<Seated<PersonAnalysis["topArtists"][number]>>(SQL.topArtists),
+      run<Seated<PersonAnalysis["topSongs"][number]>>(SQL.topSongs),
+      run<Seated<PersonAnalysis["topAlbums"][number]>>(SQL.topAlbums),
+      run<Seated<PersonAnalysis["genres"][number]>>(SQL.genres),
+      run<Seated<PersonAnalysis["forgotten"][number]>>(SQL.forgotten),
+      run<Seated<PersonAnalysis["skipped"][number]>>(SQL.skipped),
+      run<Seated<PersonAnalysis["discover"][number]>>(SQL.discover),
+      run<Pick<Together, "songs" | "artists" | "albums">>(SQL.togetherCounts),
+      run<Together["topArtists"][number]>(SQL.togetherArtists),
+      run<Together["topSongs"][number]>(SQL.togetherSongs),
+    ]);
+    const person = (seat: 1 | 2): PersonAnalysis => {
+      const own = <T>(rows: Seated<T>[]) => rows.filter((r) => r.seat === seat).map(({ seat: _, ...r }) => r as unknown as T);
+      return {
+        ...own(totals)[0]!, topArtists: own(topArtists), topSongs: own(topSongs), topAlbums: own(topAlbums),
+        genres: own(genres), forgotten: own(forgotten), skipped: own(skipped), discover: own(discover),
+      };
+    };
+    const results: Results = { playlist, analysis: [person(1), person(2)], together: { ...counts!, topArtists: artists, topSongs: songs } };
+    await db.query("UPDATE blends SET results = $2::jsonb WHERE id = $1", [id, JSON.stringify(results)]);
+    return results;
+  }
+
   async function get(code: string): Promise<Blend> {
     let row = await load(code);
     if (!row) throw notFound();
@@ -106,13 +142,10 @@ export function blendService(db: Db, catalog: Catalog) {
       row = await load(code);
       if (!row) throw notFound();
     }
-    const [artists, playlist] = await Promise.all([
-      db.query<{ name: string }>(SQL.sharedArtists, [row.id]),
-      db.query<PlaylistTrack>(SQL.playlist, [row.id]),
-    ]);
+    const results = row.results ?? await analyze(row.id);
     return {
       status: "complete", code, people: [row.people[0]!, row.people[1]!], score: row.score, matchKind: row.matchKind,
-      album: row.album, inPond: row.public && row.verified, sharedArtists: artists.map((a) => a.name), playlist,
+      album: row.album, inPond: row.public && row.verified, ...results,
     };
   }
 
@@ -134,8 +167,8 @@ export function blendService(db: Db, catalog: Catalog) {
         if (blend.status !== "waiting") throw new ApiError(409, "full", "Someone has already joined this blend.");
         const token = await seatPerson(q, blend.id, 2, input);
         const [match] = await q.query<{ kind: MatchKind; albumId: number | null; score: number }>(SQL.match, [blend.id]);
-        // Throwing rolls back the friend's seat, so they can add songs and try again.
-        if (!match) throw new ApiError(422, "no_match", "No artists in common yet. Add more songs and try again.");
+        // Throwing rolls back the friend's seat, so they can try a fuller export.
+        if (!match) throw new ApiError(422, "no_match", "Your two libraries don't share a single artist. If you have a fuller export, try that one.");
         await q.query(
           `UPDATE blends SET status = 'complete', completed_at = now(), match_kind = $2, album_id = $3, score = $4 WHERE id = $1`,
           [blend.id, match.kind, match.albumId, match.score]);

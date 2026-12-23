@@ -1,26 +1,23 @@
+import { strToU8, zipSync } from "fflate";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
-/** A separate visitor. Searching "x" finds six songs from the album "x". */
 async function visitor(browser: Browser, width = 1280): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height: 860 } });
-  await context.route("https://itunes.apple.com/**", (route) => {
-    const term = new URL(route.request().url()).searchParams.get("term")!;
-    return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { results: Array.from({ length: 6 }, (_, i) => ({
-      trackId: term.charCodeAt(0) * 100 + i, trackName: `${term} ${i}`, artistName: `${term} band`, collectionName: term, artworkUrl100: "https://is1-ssl.mzstatic.com/a/100x100bb.jpg" })) } });
-  });
   await context.route("https://*.mzstatic.com/**", (route) => route.fulfill({ contentType: "image/png", body: PNG }));
   const page = await context.newPage();
   page.on("pageerror", (e) => { throw e; });
   return page;
 }
-async function pick(page: Page, term: string) {
-  await page.getByLabel("Search for songs you love").fill(term);
-  const results = page.getByRole("list", { name: "Search results" });
-  await expect(results.getByText(`${term} 0`)).toBeVisible();
-  for (const button of await results.getByRole("button").all()) await button.click();
-}
+/** An Apple Music export: 8 songs by each artist, played 10 times each. */
+const appleFile = (...artists: string[]) => ({ name: "Library.xml", mimeType: "text/xml", buffer: Buffer.from(`<plist><dict><key>Tracks</key><dict>${
+  artists.flatMap((a) => Array.from({ length: 8 }, (_, i) => `<key>${a}${i}</key><dict><key>Name</key><string>${a} ${i}</string><key>Artist</key><string>${a} band</string><key>Album</key><string>${a}</string><key>Play Count</key><integer>10</integer><key>Total Time</key><integer>180000</integer></dict>`)).join("")}</dict></dict></plist>`) });
+/** A Spotify download: the ZIP exactly as it's emailed, one stream per song.
+ *  Padded to a real file's size, because big files take a different path when unzipping. */
+const spotifyFile = (...artists: string[]) => ({ name: "my_spotify_data.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+  "Spotify Extended Streaming History/Streaming_History_Audio_2026_0.json": strToU8(JSON.stringify(artists.flatMap((a) => Array.from({ length: 8 }, (_, i) => ({
+    ts: `2026-05-0${i + 1}T10:00:00Z`, ms_played: 200000, master_metadata_track_name: `${a} ${i} - Remastered`, master_metadata_album_artist_name: `${a} band`, master_metadata_album_album_name: a, padding: "x".repeat(100_000) }))))) })) });
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
@@ -28,9 +25,10 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   const ana = await visitor(browser);
   await ana.goto("/");
   await ana.getByRole("link", { name: "Start a blend" }).click();
-  await expect(ana.getByRole("button", { name: "Next: your duck" })).toBeDisabled();
-  await ana.getByText("Apple Music", { exact: true }).click();
-  await pick(ana, "meadow");
+  await ana.getByTestId("file").setInputFiles({ name: "x.xml", mimeType: "text/xml", buffer: Buffer.from("<html>") });
+  await expect(ana.getByRole("alert")).toContainText("can't be read");
+  await ana.getByTestId("file").setInputFiles(appleFile("meadow", "creek"));
+  await expect(ana.getByText("Your Apple Music library is in.")).toBeVisible();
   await ana.getByRole("button", { name: "Next: your duck" }).click();
   await ana.getByLabel("Name", { exact: true }).fill("Ana");
   await ana.getByText("Headphones").click();
@@ -41,20 +39,26 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await ben.goto(link);
   await expect(ben.getByRole("heading", { name: "Ana wants to blend" })).toBeVisible();
   await ben.getByText("Spotify", { exact: true }).click();
-  await pick(ben, "tunnel");
+  await noSideScroll(ben);
+  await ben.getByTestId("file").setInputFiles(spotifyFile("tunnel"));
+  await expect(ben.getByText("Your Spotify library is in.")).toBeVisible();
   await noSideScroll(ben);
   await ben.getByRole("button", { name: "Next: your duck" }).click();
   await ben.getByLabel("Name", { exact: true }).fill("Ben");
   await noSideScroll(ben);
-  await ben.getByRole("button", { name: "Blend our music" }).click();
-  // Nothing in common: he keeps his songs, adds more, and tries again.
-  await expect(ben.getByRole("alert")).toContainText("No artists in common");
-  await pick(ben, "meadow");
+  await ben.getByRole("button", { name: "Blend our libraries" }).click();
+  // Nothing in common: he can go back and try a fuller file.
+  await expect(ben.getByRole("alert")).toContainText("don't share a single artist");
+  await ben.getByRole("button", { name: "Use a different file" }).click();
+  await ben.getByTestId("file").setInputFiles(spotifyFile("tunnel", "meadow"));
   await ben.getByRole("button", { name: "Next: your duck" }).click();
   await expect(ben.getByLabel("Name", { exact: true })).toHaveValue("Ben");
-  await ben.getByRole("button", { name: "Blend our music" }).click();
+  await ben.getByRole("button", { name: "Blend our libraries" }).click();
   await expect(ben.getByRole("heading", { name: "Ana & Ben" })).toBeVisible();
   await expect(ben.getByText("The record you share most is meadow")).toBeVisible();
+  await expect(ben.getByRole("row", { name: "Plays 160 16" })).toBeVisible();
+  await expect(ben.getByText("1 artist, 1 album and 8 songs are in both libraries.")).toBeVisible();
+  await expect(ben.getByRole("heading", { name: "New to Ben" })).toBeVisible();
   await noSideScroll(ben);
 
   // Ana's page changes by itself.
@@ -71,13 +75,4 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await expect(ana.getByRole("heading", { name: "Blend your music" })).toBeVisible();
   await ben.reload();
   await expect(ben.getByRole("heading", { name: "No ducks here" })).toBeVisible();
-});
-
-test("an uploaded library works without picking songs", async ({ browser }) => {
-  const page = await visitor(browser);
-  await page.goto("/new");
-  const songs = Array.from({ length: 8 }, (_, i) => `<key>${i}</key><dict><key>Name</key><string>s${i}</string><key>Artist</key><string>a${i}</string></dict>`).join("");
-  await page.getByTestId("file").setInputFiles({ name: "Library.xml", mimeType: "text/xml", buffer: Buffer.from(`<plist><dict><key>Tracks</key><dict>${songs}</dict></dict></plist>`) });
-  await expect(page.getByText("8 songs found")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next: your duck" })).toBeEnabled();
 });

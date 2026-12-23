@@ -20,10 +20,7 @@ export function createApp(db: Db, { catalog = itunes, writesPer10Min = 30, trust
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
-        // Song search runs in the visitor's browser. Apple doesn't always send the
-        // header fetch() needs, so the search can fall back to a script tag.
-        scriptSrc: ["'self'", "https://itunes.apple.com"],
-        connectSrc: ["'self'", "https://itunes.apple.com"],
+        scriptSrc: ["'self'"], connectSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "https://*.mzstatic.com"],
         styleSrc: ["'self'"], fontSrc: ["'self'"], workerSrc: ["'self'"],
         upgradeInsecureRequests: null,
@@ -32,12 +29,14 @@ export function createApp(db: Db, { catalog = itunes, writesPer10Min = 30, trust
   }));
 
   const api = express.Router();
-  api.use(express.json({ limit: "400kb" }));
   api.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
   const writes = rateLimit({
     windowMs: 10 * 60_000, limit: writesPer10Min, standardHeaders: true, legacyHeaders: false,
     message: { error: { code: "slow_down", message: "Too many tries. Wait a few minutes and try again." } },
   });
+  // Whole libraries are sent here (gzipped by the browser). The limit is on the
+  // unpacked size, and is checked after the rate limit so floods are cheap to refuse.
+  const library = express.json({ limit: "40mb" });
   const code = (raw: unknown) => {
     const parsed = codeSchema.safeParse(raw);
     if (!parsed.success) throw new ApiError(404, "not_found", "That blend doesn't exist. Check the link.");
@@ -48,9 +47,9 @@ export function createApp(db: Db, { catalog = itunes, writesPer10Min = 30, trust
   api.get("/pond", async (req, res) => {
     res.json(await blends.pond(req.query.cursor === undefined ? null : cursorSchema.parse(req.query.cursor)));
   });
-  api.post("/blends", writes, async (req, res) => { res.status(201).json(await blends.create(joinSchema.parse(req.body))); });
+  api.post("/blends", writes, library, async (req, res) => { res.status(201).json(await blends.create(joinSchema.parse(req.body))); });
   api.get("/blends/:code", async (req, res) => { res.json(await blends.get(code(req.params.code))); });
-  api.post("/blends/:code/join", writes, async (req, res) => {
+  api.post("/blends/:code/join", writes, library, async (req, res) => {
     res.json(await blends.join(code(req.params.code), joinSchema.parse(req.body)));
   });
   api.delete("/blends/:code", writes, async (req, res) => {

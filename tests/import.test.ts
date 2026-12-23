@@ -16,8 +16,8 @@ describe("matching keys", () => {
 
 describe("Apple Music export", () => {
   it("reads songs and plays, and skips podcasts", async () => {
-    const file = new File([xml(song(1, "Kill Bill &amp; Co", "<key>Play Count</key><integer>9</integer>") + song(2, "Talk", "<key>Podcast</key><true/>"))], "Library.xml");
-    expect(await readFiles([file])).toEqual({ service: "apple", songs: 1, tracks: [{ title: "Kill Bill & Co", artist: "SZA", album: "SOS", plays: 9 }] });
+    const file = new File([xml(song(1, "Kill Bill &amp; Co", "<key>Play Count</key><integer>9</integer><key>Skip Count</key><integer>2</integer><key>Total Time</key><integer>1000</integer><key>Genre</key><string>R&amp;B</string><key>Loved</key><true/><key>Play Date UTC</key><date>2026-10-01T05:00:00Z</date>") + song(2, "Talk", "<key>Podcast</key><true/>"))], "Library.xml");
+    expect(await readFiles([file])).toEqual({ service: "apple", tracks: [{ title: "Kill Bill & Co", artist: "SZA", album: "SOS", genre: "R&B", plays: 9, skips: 2, listenedMs: 9000, loved: true, lastPlayed: "2026-10-01" }] });
   });
   it("gives the same answer wherever the file is split", () => {
     const text = xml(`<!-- hi -->${song(1, "<![CDATA[A & B]]>")}`);
@@ -42,7 +42,7 @@ describe("Spotify export", () => {
       "X/Payments.json": strToU8("{ not json"),
     });
     expect(await readFiles([new File([new Uint8Array(zip)], "my_spotify_data.zip")])).toEqual({
-      service: "spotify", songs: 1, tracks: [{ title: "Ivy", artist: "Frank Ocean", album: "Blonde", plays: 2 }] });
+      service: "spotify", tracks: [{ title: "Ivy", artist: "Frank Ocean", album: "Blonde", genre: null, plays: 2, skips: 1, listenedMs: 125000, loved: false, lastPlayed: "2026-01-02" }] });
   });
   it("explains when there's no music", async () => {
     await expect(readFiles([new File(["[]"], "a.json")])).rejects.toThrow(/No music found/);

@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
@@ -29,7 +30,7 @@ describe("matching", () => {
     const { blend } = await pair(
       person("Ana", [track("Get You (feat. Kali Uchis)", "Daniel Caesar", "Freudian", 9), ...filler("a")]),
       person("Ben", [track("Best Part", "Daniel Caesar & H.E.R.", "Freudian (Deluxe)", 4), ...filler("b")], { service: "spotify" }));
-    expect(blend).toMatchObject({ status: "complete", matchKind: "album", album: { title: "Freudian" }, sharedArtists: ["Daniel Caesar"] });
+    expect(blend).toMatchObject({ status: "complete", matchKind: "album", album: { title: "Freudian" }, together: { artists: 1, albums: 1, topArtists: [{ name: "Daniel Caesar", plays: [9, 4] }] } });
   });
 
   it("picks the album both play, not one person's obsession", async () => {
@@ -73,12 +74,54 @@ describe("matching", () => {
     const lots = Array.from({ length: 6 }, (_, i) => track(`t${i}`, "Drake", "Views", 10 - i));
     const { blend } = await pair(
       person("Ana", [...lots, ...filler("a", 20)]), person("Ben", [track("t5", "Drake", "Views", 3), ...filler("b", 20)]));
-    expect(blend.playlist).toHaveLength(30);
+    expect(blend.playlist).toHaveLength(43);
     expect(blend.playlist[0]).toMatchObject({ title: "t5", tier: 1, from: null });
     expect(blend.playlist.filter((t: { artist: string }) => t.artist === "Drake")).toHaveLength(3);
-    expect(new Set(blend.playlist.map((t: { title: string }) => t.title)).size).toBe(30);
+    expect(new Set(blend.playlist.map((t: { title: string }) => t.title)).size).toBe(43);
     const rest = blend.playlist.filter((t: { tier: number }) => t.tier === 3).map((t: { from: number }) => t.from);
     expect(rest.slice(0, 4)).toEqual([1, 2, 1, 2]);
+  });
+});
+
+describe("analysis", () => {
+  it("works out every number from both full libraries", async () => {
+    const hour = 3_600_000;
+    const { blend } = await pair(
+      person("Ana", [
+        track("Get You", "Daniel Caesar", "Freudian", 100, { genre: "R&B", listenedMs: 7 * hour, lastPlayed: "2026-10-01", loved: true }),
+        track("Old One", "Daniel Caesar", "Freudian", 50, { genre: "R&B", listenedMs: 3 * hour, lastPlayed: "2025-01-01", skips: 4 }),
+        track("Unheard", "Quiet Band", "Q", 0, { genre: "Folk", listenedMs: 0 }),
+        track("Anthem", "Only Ana", "OA", 50, { genre: "Pop", listenedMs: 0, lastPlayed: "2026-09-01" }), track("e", "E", null, 0, { listenedMs: 0 })]),
+      person("Ben", [
+        track("Get You (feat. Kali Uchis)", "Daniel Caesar", "Freudian", 10), track("Hit", "Only Ben", "OB", 30), ...filler("b", 4)]));
+    const [ana, ben] = blend.analysis;
+    expect(ana).toMatchObject({
+      songs: 5, artists: 4, albums: 3, plays: 200, skips: 4, hours: 10, loved: 1, unplayed: 2,
+      topArtists: [{ name: "Daniel Caesar", plays: 150 }, { name: "Only Ana", plays: 50 }],
+      genres: [{ name: "R&B", percent: 75 }, { name: "Pop", percent: 25 }],
+      forgotten: [{ title: "Old One", artist: "Daniel Caesar", plays: 50, lastPlayed: "2025-01-01" }],
+      skipped: [{ title: "Old One", artist: "Daniel Caesar", skips: 4 }],
+    });
+    expect(ana.topSongs[0]).toEqual({ title: "Get You", artist: "Daniel Caesar", plays: 100 });
+    expect(ana.topAlbums[0]).toEqual({ title: "Freudian", artist: "Daniel Caesar", plays: 150 });
+    expect(ana.discover[0]).toEqual({ artist: "Only Ben", song: "Hit", plays: 30 });
+    expect(ben.discover).toEqual([{ artist: "Only Ana", song: "Anthem", plays: 50 }]);
+    expect(blend.together).toMatchObject({ songs: 1, artists: 1, albums: 1, topSongs: [{ title: "Get You", plays: [100, 10] }] });
+  });
+
+  it("blends a library that has no play counts", async () => {
+    const saved = filler("same").map((t) => ({ ...t, plays: 0, listenedMs: 0 }));
+    const { blend } = await pair(person("A", saved), person("B", filler("same")));
+    expect(blend.score).toBe(100);
+    expect(blend.analysis[0].topSongs).toEqual([]);
+  });
+
+  it("accepts a whole library, gzipped", async () => {
+    const big = person("Ana", filler("a", 20_000));
+    const res = await request(app).post("/api/blends").set("Content-Type", "application/json").set("Content-Encoding", "gzip")
+      .serialize((b) => b as string).send(gzipSync(JSON.stringify(big)) as unknown as string).expect(201);
+    const [n] = await db.query<{ n: number }>("SELECT count(*)::integer AS n FROM participant_tracks");
+    expect([res.body.seat, n!.n]).toEqual([1, 20_000]);
   });
 });
 
@@ -147,7 +190,8 @@ describe("bad input", () => {
     ["blank name", { ...ok, name: " \u200b " }],
     ["rude name", { ...ok, name: "fuck" }],
     ["unknown duck part", { ...ok, duck: { ...ok.duck, body: "url(evil)" } }],
-    ["too many songs", { ...ok, tracks: filler("a", 401) }],
+    ["too many songs", { ...ok, tracks: filler("a", 100_001) }],
+    ["an impossible date", { ...ok, tracks: [...filler("a"), track("a", "b", null, 1, { lastPlayed: "2026-02-31" })] }],
     ["negative plays", { ...ok, tracks: [...filler("a"), track("a", "b", null, -1)] }],
   ])("refuses %s", async (_label, body) => { await request(app).post("/api/blends").send(body).expect(400); });
 

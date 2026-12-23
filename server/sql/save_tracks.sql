@@ -1,8 +1,9 @@
 -- Save one person's songs in a single round trip.
--- $1 participant id, $2 JSON array of { artistKey, artist, titleKey, title, albumKey, album, plays }
+-- $1 participant id, $2 JSON array of { artistKey, artist, titleKey, title, albumKey, album, genre, plays, skips, listenedMs, loved, lastPlayed }
 WITH input AS (
   SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(
-    "artistKey" text, artist text, "titleKey" text, title text, "albumKey" text, album text, plays integer)
+    "artistKey" text, artist text, "titleKey" text, title text, "albumKey" text, album text,
+    genre text, plays integer, skips integer, "listenedMs" bigint, loved boolean, "lastPlayed" date)
 ),
 -- DO UPDATE (to the same value) rather than DO NOTHING, so RETURNING gives
 -- existing rows too. ORDER BY keeps lock order the same for everyone: no deadlocks.
@@ -27,8 +28,8 @@ t AS (
   ON CONFLICT (artist_id, title_key) DO UPDATE SET title_key = excluded.title_key
   RETURNING id, artist_id, title_key
 )
-INSERT INTO participant_tracks (participant_id, track_id, album_id, plays)
-SELECT $1::integer, t.id, al.id, i.plays
+INSERT INTO participant_tracks (participant_id, track_id, album_id, genre, plays, skips, listened_ms, loved, last_played)
+SELECT $1::integer, t.id, al.id, i.genre, i.plays, i.skips, i."listenedMs", i.loved, i."lastPlayed"
 FROM input i
 JOIN a ON a.artist_key = i."artistKey"
 JOIN t ON t.artist_id = a.id AND t.title_key = i."titleKey"

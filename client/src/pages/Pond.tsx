@@ -37,7 +37,7 @@ export function PondPageView() {
       <section className="hero">
         <div>
           <h1>Blend your music with a friend</h1>
-          <p>It works with Apple Music, Spotify, or one of each. If your tastes meet, your two ducks float off with the record you share.</p>
+          <p>You each upload your whole Apple Music or Spotify library. Every song and play gets compared, and your two ducks float off with the record you share most.</p>
           <Link className="btn" to="/new">Start a blend</Link>
           {mine.length > 0 && <p className="mine">Your blends: {mine.map((c, i) => <Link key={c} to={`/b/${c}`}>{`#${i + 1}`}</Link>)}</p>}
         </div>

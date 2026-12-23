@@ -13,9 +13,16 @@ export type Bill = keyof typeof BILLS;
 export type Extra = (typeof EXTRAS)[number];
 export interface DuckLook { body: Feather; head: Feather; bill: Bill; extra: Extra }
 
-export interface TrackInput { title: string; artist: string; album: string | null; plays: number }
+/** One song in someone's library, with everything their app recorded about it. */
+export interface TrackInput {
+  title: string; artist: string; album: string | null; genre: string | null;
+  plays: number; skips: number; listenedMs: number; loved: boolean;
+  /** YYYY-MM-DD */
+  lastPlayed: string | null;
+}
 export const MIN_TRACKS = 5;
-export const MAX_TRACKS = 400;
+/** A safety limit, far above a normal library. */
+export const MAX_TRACKS = 100_000;
 export const MAX_NAME = 20;
 
 export interface JoinInput {
@@ -40,10 +47,30 @@ export interface PondPair {
 export interface PondPage { pairs: PondPair[]; total: number; nextCursor: string | null }
 
 export interface PlaylistTrack { title: string; artist: string; tier: 1 | 2 | 3; from: 1 | 2 | null }
+export interface SongPlays { title: string; artist: string; plays: number }
+export interface PersonAnalysis {
+  songs: number; artists: number; albums: number; plays: number; skips: number; hours: number; loved: number; unplayed: number;
+  topArtists: { name: string; plays: number }[];
+  topSongs: SongPlays[];
+  topAlbums: SongPlays[];
+  genres: { name: string; percent: number }[];
+  /** Played a lot, but not in the last six months of this person's listening. */
+  forgotten: (SongPlays & { lastPlayed: string })[];
+  skipped: { title: string; artist: string; skips: number }[];
+  /** Artists the friend plays most that this person doesn't have at all. */
+  discover: { artist: string; song: string; plays: number }[];
+}
+export interface Together {
+  songs: number; artists: number; albums: number;
+  topArtists: { name: string; plays: [number, number] }[];
+  topSongs: { title: string; artist: string; plays: [number, number] }[];
+}
+
 export type Blend =
   | { status: "waiting"; code: string; people: [Person] }
   | {
       status: "complete"; code: string; people: [Person, Person]; score: number; matchKind: MatchKind;
-      album: Album | null; inPond: boolean; sharedArtists: string[]; playlist: PlaylistTrack[];
+      album: Album | null; inPond: boolean; playlist: PlaylistTrack[];
+      analysis: [PersonAnalysis, PersonAnalysis]; together: Together;
     };
 export interface SeatTicket { code: string; seat: 1 | 2; token: string }

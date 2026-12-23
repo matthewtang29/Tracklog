@@ -13,12 +13,16 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok || body === null) throw new RequestError(body?.error?.code ?? "server", body?.error?.message ?? "Something went wrong. Try again.");
   return body as T;
 }
-const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+/** Whole libraries are several MB of text, so they're compressed first (to about a fifth). */
+const post = async (body: unknown): Promise<RequestInit> => ({
+  method: "POST", headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
+  body: await new Response(new Blob([JSON.stringify(body)]).stream().pipeThrough(new CompressionStream("gzip"))).blob(),
+});
 
 export const getPond = (cursor?: string) => call<PondPage>(`/pond${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const getBlend = (code: string) => call<Blend>(`/blends/${encodeURIComponent(code)}`);
-export const createBlend = (input: JoinInput) => call<SeatTicket>("/blends", post(input));
-export const joinBlend = (code: string, input: JoinInput) => call<SeatTicket & { blend: Blend }>(`/blends/${encodeURIComponent(code)}/join`, post(input));
+export const createBlend = async (input: JoinInput) => call<SeatTicket>("/blends", await post(input));
+export const joinBlend = async (code: string, input: JoinInput) => call<SeatTicket & { blend: Blend }>(`/blends/${encodeURIComponent(code)}/join`, await post(input));
 export const removeBlend = (code: string, token: string) =>
   call<void>(`/blends/${encodeURIComponent(code)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { Blend, Service } from "../../../shared/types.ts";
 import { forgetSeat, getBlend, joinBlend, mySeats, removeBlend, RequestError, saveSeat } from "../api.ts";
+import { Analysis } from "../components/Analysis.tsx";
 import { Duck } from "../components/Duck.tsx";
 import { DuckPair } from "../components/DuckPair.tsx";
 import { JoinForm } from "../components/JoinForm.tsx";
@@ -32,12 +33,12 @@ function Result({ blend, remove }: { blend: Extract<Blend, { status: "complete" 
           <p><b className="score">{blend.score}%</b> taste match</p>
           {album ? <p>{blend.matchKind === "album" ? "The record you share most is" : `You both love ${album.artist}. Your ducks picked`} <b>{album.title}</b>{blend.matchKind === "album" && ` by ${album.artist}`}.</p>
             : <p>We couldn’t find your record’s cover just now. Reload in a minute to try again.</p>}
-          <p>Artists you both play: {blend.sharedArtists.join(", ")}.</p>
           {blend.inPond ? <Link className="btn" to="/">See yourselves on the pond</Link> : <p className="quiet">This pair isn’t on the public pond.</p>}
         </div>
       </section>
+      <Analysis blend={blend} />
       <section className="card">
-        <h2>Your blend</h2>
+        <h2>Your blend playlist</h2>
         <div className="row between">
           <fieldset className="choice small"><legend>Open songs in</legend>
             {(["apple", "spotify"] as const).map((s) => <label key={s}><input type="radio" name="open" checked={service === s} onChange={() => setService(s)} /><span>{s === "apple" ? "Apple Music" : "Spotify"}</span></label>)}
@@ -52,7 +53,7 @@ function Result({ blend, remove }: { blend: Extract<Blend, { status: "complete" 
         </ol>
         <p className="quiet">To turn this into a real playlist, copy the list and paste it into a playlist tool such as TuneMyMusic.</p>
       </section>
-      {remove && <p className="remove"><button className="link" onClick={remove}>Delete this blend and both people’s songs</button></p>}
+      {remove && <p className="remove"><button className="link" onClick={remove}>Delete this blend and both libraries</button></p>}
     </main>
   );
 }
@@ -95,7 +96,7 @@ export function BlendPage() {
     return (
       <main className="narrow">
         <h1>Now invite your friend</h1>
-        <p className="lead">Send this link to one person. When they’ve added their music, this page shows your blend.</p>
+        <p className="lead">Send this link to one person. When they’ve uploaded their library, this page shows your blend.</p>
         <div className="card invite">
           <Duck look={first.duck} label={`${first.name}'s duck, waiting`} />
           <label htmlFor="link">Your link</label>
@@ -109,8 +110,8 @@ export function BlendPage() {
   return (
     <main className="narrow">
       <div className="greeting"><Duck look={first.duck} label={`${first.name}'s duck`} />
-        <div><h1>{first.name} wants to blend</h1><p className="lead">{first.name} uses {first.service === "apple" ? "Apple Music" : "Spotify"}. Add your music and make a duck to see what you share.</p></div></div>
-      <JoinForm submitLabel="Blend our music" startLook={{ body: "sunny", head: "sunny", bill: "coral", extra: "none" }}
+        <div><h1>{first.name} wants to blend</h1><p className="lead">{first.name} uses {first.service === "apple" ? "Apple Music" : "Spotify"}. Upload your whole library, from Apple Music or Spotify, and see what you share.</p></div></div>
+      <JoinForm submitLabel="Blend our libraries" startLook={{ body: "sunny", head: "sunny", bill: "coral", extra: "none" }}
         onSubmit={async (input) => { const done = await joinBlend(code, input); saveSeat(done); setBlend(done.blend); window.scrollTo(0, 0); }} />
     </main>
   );
