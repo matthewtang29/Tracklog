@@ -22,6 +22,7 @@ export function PondPageView() {
   const dialog = useRef<HTMLDialogElement>(null);
   const scene = useRef<HTMLElement>(null);
   const wordmark = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLAnchorElement>(null);
   const warp = useRef<SVGFEDisplacementMapElement>(null);
   const surfaced = useRef(0);
   const navigate = useNavigate();
@@ -93,8 +94,8 @@ export function PondPageView() {
                 <button className="btn plain" disabled={sampling.endsWith("…")} onClick={() => void sample()}>{sampling || "Try a sample"}</button></div>
             </div>
           </div>
-          <Pond pairs={swimmers} title={surfaced} wordmark={wordmark} onOpen={setOpen} onNeedMore={more} />
-          <a className="first" href="#title">
+          <Pond pairs={swimmers} title={surfaced} wordmark={wordmark} words={words} onOpen={setOpen} onNeedMore={more} />
+          <a className="first" href="#title" ref={words}>
             <b>Blend Apple&nbsp;Music and Spotify with a&nbsp;friend</b>
             <span>{total === null ? "Scroll to start" : total === 0 ? "Nobody’s on the pond yet. Scroll to be the first pair." : `${total.toLocaleString()} ${total === 1 ? "pair" : "pairs"} on the pond. Scroll to add yours.`}</span>
           </a>

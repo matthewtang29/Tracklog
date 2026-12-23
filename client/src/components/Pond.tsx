@@ -16,10 +16,10 @@ const countFor = (w: number, h: number) => Math.max(6, Math.min(18, Math.round((
 
 /**
  * The living pond. A fixed number of pairs is on screen; when one swims off, the next pair in line
- * swims in, so everyone gets a turn. `title` (0 to 1) says how far the wordmark has surfaced: ducks make room for it.
+ * swims in, so everyone gets a turn. Ducks swim around `words`, the lettering on the first screen. `title` (0 to 1) says how far the wordmark has surfaced: ducks make room for it.
  */
-export function Pond({ pairs, title, wordmark, onOpen, onNeedMore }: {
-  pairs: Swimmer[]; title: RefObject<number>; wordmark: RefObject<HTMLElement | null>; onOpen: (p: Swimmer) => void; onNeedMore: () => void;
+export function Pond({ pairs, title, wordmark, words, onOpen, onNeedMore }: {
+  pairs: Swimmer[]; title: RefObject<number>; wordmark: RefObject<HTMLElement | null>; words: RefObject<HTMLElement | null>; onOpen: (p: Swimmer) => void; onNeedMore: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const els = useRef(new Map<number, HTMLDivElement>());
@@ -79,15 +79,18 @@ export function Pond({ pairs, title, wordmark, onOpen, onNeedMore }: {
     if (!dims || !shown.length) return;
     const { w, h } = dims;
     const r = sizeFor(w) / 2;
+    const lettering = words.current?.getBoundingClientRect(), top = box.current!.getBoundingClientRect().top;
+    const onWords = (x: number, y: number) => !!lettering && Math.abs(x - w / 2) < lettering.width / 2 + r * 0.7 && y > lettering.top - top - r * 0.7;
     for (const id of bodies.current.keys()) if (!shown.some((p) => p.id === id)) bodies.current.delete(id);
     for (const p of shown) {
       if (bodies.current.has(p.id)) continue;
       const b: Body = { x: 0, y: 0, heading: 0, speed: 15 + Math.random() * 13, sway: Math.random() * TAU, held: false, fresh: false };
-      if (p.mine) Object.assign(b, { x: w < 600 ? w / 2 : w * 0.24, y: still.current ? h * 0.6 : h + r, heading: -Math.PI / 2, speed: 85, fresh: true });
+      if (p.mine) Object.assign(b, { x: w < 600 ? w / 2 : w * 0.14, y: still.current ? h * 0.6 : h + r, heading: -Math.PI / 2, speed: 85, fresh: true });
       else if (!settled.current || still.current) {
         let best = -1;
         for (let i = 0; i < 40; i++) {
           const x = r * 0.4 + Math.random() * (w - r * 0.8), y = r * 0.55 + Math.random() * (h - r * 1.3);
+          if (onWords(x, y)) continue;
           const gap = Math.min(1e4, ...[...bodies.current.values()].map((o) => Math.hypot(o.x - x, (o.y - y) * 1.15)));
           if (gap > best) { best = gap; b.x = x; b.y = y; }
         }
@@ -95,7 +98,8 @@ export function Pond({ pairs, title, wordmark, onOpen, onNeedMore }: {
       } else {
         const side = Math.floor(Math.random() * 4);
         b.x = side === 0 ? -r : side === 1 ? w + r : Math.random() * w;
-        b.y = side === 2 ? -r : side === 3 ? h + r : Math.random() * h;
+        if (side === 3) b.x = (Math.random() < 0.5 ? 0.12 : 0.88) * w; // either side of the lettering
+        b.y = side === 2 ? -r : side === 3 ? h + r : Math.random() * h * 0.75;
         b.heading = Math.atan2(h * (0.25 + Math.random() * 0.5) - b.y, w * (0.2 + Math.random() * 0.6) - b.x);
       }
       bodies.current.set(p.id, b);
@@ -130,6 +134,7 @@ export function Pond({ pairs, title, wordmark, onOpen, onNeedMore }: {
       const list = [...bodies.current];
       const mark = wordmark.current.getBoundingClientRect();
       const hw = mark.width / 2, hh = mark.height / 2, cy = mark.top - at.top + hh;
+      const text = words.current?.getBoundingClientRect();
       if (bread.current && t > bread.current.until) bread.current = null;
       for (const [id, b] of list) {
         const mine = shown.find((p) => p.id === id)?.mine;
@@ -158,6 +163,17 @@ export function Pond({ pairs, title, wordmark, onOpen, onNeedMore }: {
             b.heading = turnTo(b.heading, Math.cos(b.heading) > 0 ? dir * 0.25 : Math.PI - dir * 0.25, room * 2.4 * dt);
           }
         }
+        // Swim around the lettering: up and over it, or past whichever end is nearer.
+        if (text && room < 0.5 && !b.held && !b.fresh) {
+          const side = b.x < w / 2 ? -1 : 1;
+          const across = text.width / 2 + r * 0.7 - Math.abs(b.x - w / 2), down = b.y - (text.top - at.top - r * 0.7);
+          if (across > 0 && down > 0) {
+            const over = down < across || w < 760;
+            const push = Math.min(over ? down : across, 70 * dt);
+            if (over) b.y -= push; else b.x += side * push;
+            b.heading = turnTo(b.heading, over ? (Math.cos(b.heading) > 0 ? -0.35 : Math.PI + 0.35) : side > 0 ? 0 : Math.PI, 1.5 * dt);
+          }
+        }
         for (const [other, o] of list) {
           if (other === id) continue;
           const dx = b.x - o.x, dy = b.y - o.y, gap = Math.hypot(dx, dy) || 1;
@@ -177,7 +193,7 @@ export function Pond({ pairs, title, wordmark, onOpen, onNeedMore }: {
     };
     if (!still.current) frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [dims, shown, replace, title, wordmark]);
+  }, [dims, shown, replace, title, wordmark, words]);
 
   const size = dims ? sizeFor(dims.w) : 0;
   const hold = (id: number, held: boolean) => { const b = bodies.current.get(id); if (b) b.held = held; };
