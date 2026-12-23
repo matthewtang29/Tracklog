@@ -88,15 +88,15 @@ export function PondPageView() {
           <div className="surfacing" ref={wordmark}>
             <h1 aria-label="Pondmates"><span aria-hidden="true">{LETTERS.slice(0, 4).map((c, i) => <i key={i}>{c}</i>)}</span><span aria-hidden="true">{LETTERS.slice(4).map((c, i) => <i key={i}>{c}</i>)}</span></h1>
             <div className="after">
-              <p>Blend your Apple Music with a friend’s Spotify, or any mix of the two.</p>
+              <p>Upload both libraries, get one playlist, then send out your ducks with the record you share.</p>
               <div className="row"><a className="btn" href="#blend">Start a blend</a>
                 <button className="btn plain" disabled={sampling.endsWith("…")} onClick={() => void sample()}>{sampling || "Try a sample"}</button></div>
             </div>
           </div>
           <Pond pairs={swimmers} title={surfaced} wordmark={wordmark} onOpen={setOpen} onNeedMore={more} />
           <a className="first" href="#title">
-            <b>{total === null ? "The pond" : total === 0 ? "Nobody’s on the pond yet" : `${total.toLocaleString()} ${total === 1 ? "pair" : "pairs"} on the pond`}</b>
-            <span>{total === 0 ? "Scroll to be the first pair" : "Scroll to add yours"}</span>
+            <b>Blend Apple&nbsp;Music and Spotify with a&nbsp;friend</b>
+            <span>{total === null ? "Scroll to start" : total === 0 ? "Nobody’s on the pond yet. Scroll to be the first pair." : `${total.toLocaleString()} ${total === 1 ? "pair" : "pairs"} on the pond. Scroll to add yours.`}</span>
           </a>
           {error && <p className="error afloat-note" role="alert">{error} <button className="link" onClick={() => void load(cursor.current ?? undefined)}>Try again</button></p>}
           <svg className="defs" aria-hidden="true"><filter id="underwater" x="-10%" y="-30%" width="120%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".008 .021" numOctaves="2" seed="7" /><feDisplacementMap ref={warp} in="SourceGraphic" scale="90" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
