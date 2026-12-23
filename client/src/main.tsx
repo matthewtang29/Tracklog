@@ -1,6 +1,7 @@
 import "@fontsource/bagel-fat-one/latin.css";
 import "@fontsource-variable/figtree";
 import "./styles.css";
+import "./blend.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router";

@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import type { Blend, Service } from "../../../shared/types.ts";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import type { Blend } from "../../../shared/types.ts";
 import { forgetSeat, getBlend, joinBlend, mySeats, removeBlend, RequestError, saveSeat } from "../api.ts";
 import { Analysis } from "../components/Analysis.tsx";
+import { BlendPlaylist } from "../components/BlendPlaylist.tsx";
 import { Duck } from "../components/Duck.tsx";
 import { DuckPair } from "../components/DuckPair.tsx";
 import { JoinForm } from "../components/JoinForm.tsx";
+import { Story } from "../components/Story.tsx";
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<"" | "Copied" | "Copy failed">("");
@@ -15,17 +17,13 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   }}>{state || label}</button>;
 }
 
-const songLink = (service: Service, title: string, artist: string) => {
-  const q = encodeURIComponent(`${title} ${artist}`);
-  return service === "spotify" ? `https://open.spotify.com/search/${q}` : `https://music.apple.com/search?term=${q}`;
-};
-
-function Result({ blend, remove }: { blend: Extract<Blend, { status: "complete" }>; remove: (() => void) | null }) {
+function Result({ blend, remove, fresh }: { blend: Extract<Blend, { status: "complete" }>; remove: (() => void) | null; fresh: boolean }) {
   const [a, b] = blend.people;
-  const [service, setService] = useState<Service>(blend.people[(mySeats()[blend.code]?.seat ?? 1) - 1]!.service);
+  const [story, setStory] = useState(fresh);
   const { album } = blend;
   return (
     <main className="result">
+      {story && <Story blend={blend} onClose={() => setStory(false)} />}
       <section className="reveal">
         <DuckPair people={blend.people} album={album} spin />
         <div>
@@ -36,23 +34,8 @@ function Result({ blend, remove }: { blend: Extract<Blend, { status: "complete" 
           {blend.inPond ? <Link className="btn" to="/">See yourselves on the pond</Link> : <p className="quiet">This pair isn’t on the public pond.</p>}
         </div>
       </section>
+      <BlendPlaylist blend={blend} onStory={() => setStory(true)} />
       <Analysis blend={blend} />
-      <section className="card">
-        <h2>Your blend playlist</h2>
-        <div className="row between">
-          <fieldset className="choice small"><legend>Open songs in</legend>
-            {(["apple", "spotify"] as const).map((s) => <label key={s}><input type="radio" name="open" checked={service === s} onChange={() => setService(s)} /><span>{s === "apple" ? "Apple Music" : "Spotify"}</span></label>)}
-          </fieldset>
-          <CopyButton label="Copy song list" text={blend.playlist.map((t) => `${t.artist} - ${t.title}`).join("\n")} />
-        </div>
-        <ol className="playlist">
-          {blend.playlist.map((t, i) => (
-            <li key={i}><a href={songLink(service, t.title, t.artist)} target="_blank" rel="noreferrer"><b>{t.title}</b><span>{t.artist}</span></a>
-              <span className="from">{t.from ? blend.people[t.from - 1]!.name : "Both"}</span></li>
-          ))}
-        </ol>
-        <p className="quiet">To turn this into a real playlist, copy the list and paste it into a playlist tool such as TuneMyMusic.</p>
-      </section>
       {remove && <p className="remove"><button className="link" onClick={remove}>Delete this blend and both libraries</button></p>}
     </main>
   );
@@ -64,6 +47,8 @@ export function BlendPage() {
   const [blend, setBlend] = useState<Blend | null>(null);
   const [error, setError] = useState<RequestError | null>(null);
   const seat = mySeats()[code];
+  // The story plays once by itself: when a blend finishes in front of you.
+  const sawWaiting = useRef(useLocation().state?.story === true);
   const waiting = blend?.status === "waiting" && seat !== undefined;
 
   useEffect(() => {
@@ -73,6 +58,8 @@ export function BlendPage() {
     getBlend(code).then((b) => { if (!stale) setBlend(b); }, (e: RequestError) => { if (!stale) setError(e); });
     return () => { stale = true; };
   }, [code]);
+
+  useEffect(() => { if (blend?.status === "waiting") sawWaiting.current = true; }, [blend]);
 
   // The first person can leave this open: it changes by itself when the friend joins.
   useEffect(() => {
@@ -88,7 +75,7 @@ export function BlendPage() {
 
   if (error) return <main className="narrow"><h1>{error.code === "not_found" ? "No ducks here" : "That didn’t load"}</h1><p className="lead">{error.message}</p><Link className="btn" to="/">Back to the pond</Link></main>;
   if (!blend) return <main className="narrow"><p className="lead" role="status">Finding the ducks…</p></main>;
-  if (blend.status === "complete") return <Result blend={blend} remove={seat ? () => void remove() : null} />;
+  if (blend.status === "complete") return <Result blend={blend} remove={seat ? () => void remove() : null} fresh={sawWaiting.current} />;
 
   const [first] = blend.people;
   if (seat) {

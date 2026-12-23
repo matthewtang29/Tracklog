@@ -2,8 +2,9 @@ import { gzipSync } from "node:zlib";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
-import { migrate, openDb, openEmbedded, type Db } from "../server/db.ts";
-import type { JoinInput } from "../shared/types.ts";
+import { spaceArtists } from "../server/blends.ts";
+import { migrate, openDb, openEmbedded, SQL, type Db } from "../server/db.ts";
+import type { JoinInput, PlaylistTrack } from "../shared/types.ts";
 import { fakeCatalog, filler, person, track } from "./helpers.ts";
 
 let db: Db;
@@ -40,6 +41,13 @@ describe("matching", () => {
     expect(blend.album.title).toBe("Common");
   });
 
+  it("names an artist without their guests, whichever song comes first", async () => {
+    const { blend } = await pair(
+      person("Ana", [track("DARE", "Gorillaz & De La Soul", null, 9), track("Feel Good Inc.", "Gorillaz", null, 2), ...filler("a")]),
+      person("Ben", [track("DARE", "Gorillaz & De La Soul", null, 9), ...filler("b")]));
+    expect(blend.together.topArtists[0].name).toBe("Gorillaz");
+  });
+
   it("falls back to a shared artist when no album is shared", async () => {
     const { blend } = await pair(
       person("Ana", [track("one", "SZA", "Ctrl", 2), ...filler("a")]),
@@ -74,12 +82,47 @@ describe("matching", () => {
     const lots = Array.from({ length: 6 }, (_, i) => track(`t${i}`, "Drake", "Views", 10 - i));
     const { blend } = await pair(
       person("Ana", [...lots, ...filler("a", 20)]), person("Ben", [track("t5", "Drake", "Views", 3), ...filler("b", 20)]));
-    expect(blend.playlist).toHaveLength(43);
-    expect(blend.playlist[0]).toMatchObject({ title: "t5", tier: 1, from: null });
-    expect(blend.playlist.filter((t: { artist: string }) => t.artist === "Drake")).toHaveLength(3);
-    expect(new Set(blend.playlist.map((t: { title: string }) => t.title)).size).toBe(43);
-    const rest = blend.playlist.filter((t: { tier: number }) => t.tier === 3).map((t: { from: number }) => t.from);
-    expect(rest.slice(0, 4)).toEqual([1, 2, 1, 2]);
+    const list: PlaylistTrack[] = blend.playlist;
+    expect(list).toHaveLength(43);
+    expect(list[0]).toEqual({ title: "t5", artist: "Drake", album: "Views", from: null });
+    expect(list.filter((t) => t.artist === "Drake")).toHaveLength(3);
+    expect(new Set(list.map((t) => t.title)).size).toBe(43);
+    expect(list.slice(1, 5).map((t) => t.from)).toEqual([1, 2, 1, 2]);
+  });
+
+  it("gives both people equal space, even when they share a lot", async () => {
+    const both = filler("both", 80).map((t) => ({ ...t, plays: 9 }));
+    const own = (who: string) => filler(who, 60).map((t) => ({ ...t, plays: 9 }));
+    const { blend } = await pair(person("Ana", [...both, ...own("a")]), person("Ben", [...both, ...own("b")]));
+    const count = (from: 1 | 2 | null) => blend.playlist.filter((t: PlaylistTrack) => t.from === from).length;
+    expect([count(null), count(1), count(2)]).toEqual([20, 15, 15]);
+  });
+
+  it("leaves out songs played once by accident or mostly skipped", async () => {
+    const real = (who: string) => filler(who, 40).map((t) => ({ ...t, plays: 5 }));
+    const { blend } = await pair(
+      person("Ana", [...filler("both"), ...real("a"), track("Accident", "Z1", null, 1), track("Annoying", "Z2", null, 8, { skips: 30 })]),
+      person("Ben", [...filler("both"), ...real("b")]));
+    const titles = blend.playlist.map((t: PlaylistTrack) => t.title);
+    expect(titles).toHaveLength(50);
+    expect(titles).not.toContain("Accident");
+    expect(titles).not.toContain("Annoying");
+  });
+
+  it("changes the playlist each day, and only then", async () => {
+    const own = (who: string) => filler(who, 60).map((t) => ({ ...t, plays: 9 }));
+    const { ticket, blend } = await pair(person("Ana", [...filler("x"), ...own("a")]), person("Ben", [...filler("x"), ...own("b")]));
+    const get = async () => (await request(app).get(`/api/blends/${ticket.code}`)).body;
+    expect((await get()).playlist).toEqual(blend.playlist);
+    await db.query("UPDATE blends SET results = jsonb_set(results, '{day}', '\"2020-01-01\"'), created_at = now()");
+    expect((await get()).playlist).toEqual(blend.playlist); // same real day, same draw
+    const tomorrow = await db.query<PlaylistTrack>(SQL.playlist, [1, "2030-01-01"]);
+    expect(new Set(tomorrow.map((t) => t.title))).not.toEqual(new Set(blend.playlist.map((t: PlaylistTrack) => t.title)));
+  });
+
+  it("keeps songs by one artist apart", () => {
+    const t = (artist: string) => ({ title: artist, artist, album: null, from: null });
+    expect(spaceArtists([t("A"), t("A"), t("B"), t("C")]).map((x) => x.artist)).toEqual(["A", "B", "A", "C"]);
   });
 });
 

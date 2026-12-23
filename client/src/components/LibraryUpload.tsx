@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { MIN_TRACKS, type Service } from "../../../shared/types.ts";
 import { importFiles } from "../import/index.ts";
 import type { ImportResult } from "../import/read.ts";
+import { loadSample } from "../samples.ts";
 
 export const APP_NAME: Record<Service, string> = { apple: "Apple Music", spotify: "Spotify" };
 const count = (n: number) => Math.round(n).toLocaleString();
@@ -57,12 +58,14 @@ export function LibraryUpload({ service, onService, library, onLibrary }: {
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
-  async function read(files: File[]) {
-    if (!files.length || reading) return;
+  const read = (files: File[]) => (files.length ? load(() => importFiles(files)) : undefined);
+
+  async function load(get: () => Promise<ImportResult>) {
+    if (reading) return;
     setReading(true);
     setError("");
     try {
-      const result = await importFiles(files);
+      const result = await get();
       if (result.tracks.length < MIN_TRACKS) throw new Error(`That file only has ${result.tracks.length} songs in it. Make sure it’s your whole library.`);
       onService(result.service);
       onLibrary(result);
@@ -87,6 +90,7 @@ export function LibraryUpload({ service, onService, library, onLibrary }: {
       </button>
       <input ref={input} type="file" hidden multiple accept=".xml,.zip,.json" data-testid="file"
         onChange={(e) => { void read([...(e.target.files ?? [])]); e.target.value = ""; }} />
+      <p className="sample">No file yet? <button type="button" className="link" disabled={reading} onClick={() => void load(() => loadSample(service))}>Use a sample {APP_NAME[service]} library</button></p>
       <p className="quiet">The file itself stays on your device. Your song list and play counts are sent so they can be compared with your friend’s.</p>
     </>
   );

@@ -9,8 +9,10 @@ WITH input AS (
 -- existing rows too. ORDER BY keeps lock order the same for everyone: no deadlocks.
 a AS (
   INSERT INTO artists (artist_key, name)
-  SELECT DISTINCT ON ("artistKey") "artistKey", artist FROM input ORDER BY "artistKey"
-  ON CONFLICT (artist_key) DO UPDATE SET artist_key = excluded.artist_key
+  SELECT DISTINCT ON ("artistKey") "artistKey", artist FROM input ORDER BY "artistKey", length(artist), artist
+  -- "Gorillaz" and "Gorillaz & De La Soul" are one artist here: keep the shorter name.
+  ON CONFLICT (artist_key) DO UPDATE SET name =
+    CASE WHEN length(excluded.name) < length(artists.name) THEN excluded.name ELSE artists.name END
   RETURNING id, artist_key
 ),
 al AS (

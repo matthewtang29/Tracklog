@@ -54,7 +54,19 @@ async function seatPerson(q: Queryable, blendId: number, seat: 1 | 2, input: Joi
   return token;
 }
 
-type Results = { playlist: PlaylistTrack[]; analysis: [PersonAnalysis, PersonAnalysis]; together: Together };
+type Results = { day: string; playlist: PlaylistTrack[]; analysis: [PersonAnalysis, PersonAnalysis]; together: Together };
+/** Moves songs so the same artist never plays twice in a row, keeping whose turn it is. */
+export function spaceArtists(tracks: PlaylistTrack[]): PlaylistTrack[] {
+  const list = [...tracks];
+  for (let i = 1; i < list.length; i++) {
+    const last = list[i - 1]!.artist;
+    if (list[i]!.artist !== last) continue;
+    const swap = list.findIndex((t, j) => j > i && t.from === list[i]!.from && t.artist !== last);
+    if (swap > 0) [list[i], list[swap]] = [list[swap]!, list[i]!];
+  }
+  return list;
+}
+
 interface BlendRow {
   id: number; code: string; status: "waiting" | "complete"; score: number; matchKind: MatchKind; albumId: number | null;
   artDue: boolean; verified: boolean; album: Album | null; people: Person[]; public: boolean; results: Results | null;
@@ -103,12 +115,23 @@ export function blendService(db: Db, catalog: Catalog) {
 
   const load = async (code: string) => (await db.query<BlendRow>(SQL.blend, [code]))[0];
 
+  const today = () => new Date().toISOString().slice(0, 10);
+  const mix = async (id: number, day: string) => spaceArtists(await db.query<PlaylistTrack>(SQL.playlist, [id, day]));
+
+  /** The numbers never change, but the playlist is redrawn each day, like Spotify's Blend. */
+  async function results(row: BlendRow): Promise<Results> {
+    const day = today();
+    if (row.results?.day === day) return row.results;
+    const fresh = { ...(row.results ?? await analyze(row.id)), day, playlist: await mix(row.id, day) };
+    await db.query("UPDATE blends SET results = $2::jsonb WHERE id = $1", [row.id, JSON.stringify(fresh)]);
+    return fresh;
+  }
+
   /** Every number on the result page, worked out in SQL from both full libraries. */
-  async function analyze(id: number): Promise<Results> {
+  async function analyze(id: number): Promise<Omit<Results, "day" | "playlist">> {
     type Seated<T> = T & { seat: 1 | 2 };
     const run = <T>(sql: string) => db.query<T>(sql, [id]);
-    const [playlist, totals, topArtists, topSongs, topAlbums, genres, forgotten, skipped, discover, [counts], artists, songs] = await Promise.all([
-      run<PlaylistTrack>(SQL.playlist),
+    const [totals, topArtists, topSongs, topAlbums, genres, forgotten, skipped, discover, [counts], artists, songs] = await Promise.all([
       run<Seated<Pick<PersonAnalysis, "songs" | "artists" | "albums" | "plays" | "skips" | "hours" | "loved" | "unplayed">>>(SQL.totals),
       run<Seated<PersonAnalysis["topArtists"][number]>>(SQL.topArtists),
       run<Seated<PersonAnalysis["topSongs"][number]>>(SQL.topSongs),
@@ -128,9 +151,7 @@ export function blendService(db: Db, catalog: Catalog) {
         genres: own(genres), forgotten: own(forgotten), skipped: own(skipped), discover: own(discover),
       };
     };
-    const results: Results = { playlist, analysis: [person(1), person(2)], together: { ...counts!, topArtists: artists, topSongs: songs } };
-    await db.query("UPDATE blends SET results = $2::jsonb WHERE id = $1", [id, JSON.stringify(results)]);
-    return results;
+    return { analysis: [person(1), person(2)], together: { ...counts!, topArtists: artists, topSongs: songs } };
   }
 
   async function get(code: string): Promise<Blend> {
@@ -142,10 +163,10 @@ export function blendService(db: Db, catalog: Catalog) {
       row = await load(code);
       if (!row) throw notFound();
     }
-    const results = row.results ?? await analyze(row.id);
+    const { playlist, analysis, together } = await results(row);
     return {
       status: "complete", code, people: [row.people[0]!, row.people[1]!], score: row.score, matchKind: row.matchKind,
-      album: row.album, inPond: row.public && row.verified, ...results,
+      album: row.album, inPond: row.public && row.verified, playlist, analysis, together,
     };
   }
 

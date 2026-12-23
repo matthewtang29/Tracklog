@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import type { Person, PondPair } from "../../../shared/types.ts";
 import { getPond, mySeats } from "../api.ts";
 import { DuckPair } from "../components/DuckPair.tsx";
+import { blendSamples } from "../samples.ts";
 
 const EXAMPLE: [Person, Person] = [
   { name: "You", service: "apple", duck: { body: "cream", head: "mallard", bill: "amber", extra: "headphones" } },
@@ -17,6 +18,8 @@ export function PondPageView() {
   const [busy, setBusy] = useState(true);
   const [open, setOpen] = useState<PondPair | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const navigate = useNavigate();
+  const [sampling, setSampling] = useState("");
   const mine = Object.keys(mySeats());
 
   async function load(from?: string) {
@@ -29,6 +32,10 @@ export function PondPageView() {
       setCursor(page.nextCursor);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  async function sample() {
+    setSampling("Blending two sample libraries…");
+    try { void navigate(`/b/${await blendSamples()}`, { state: { story: true } }); } catch (e) { setSampling((e as Error).message); }
+  }
   useEffect(() => { void load(); }, []);
   useEffect(() => { if (open) dialog.current?.showModal(); }, [open]);
 
@@ -39,6 +46,7 @@ export function PondPageView() {
           <h1>Blend your music with a friend</h1>
           <p>You each upload your whole Apple Music or Spotify library. Every song and play gets compared, and your two ducks float off with the record you share most.</p>
           <Link className="btn" to="/new">Start a blend</Link>
+          <p className="sample"><button className="link" disabled={sampling.endsWith("…")} onClick={() => void sample()}>See a sample blend first</button> <span role="status">{sampling}</span></p>
           {mine.length > 0 && <p className="mine">Your blends: {mine.map((c, i) => <Link key={c} to={`/b/${c}`}>{`#${i + 1}`}</Link>)}</p>}
         </div>
         <DuckPair people={EXAMPLE} album={null} spin />

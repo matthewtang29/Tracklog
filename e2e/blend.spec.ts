@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { strToU8, zipSync } from "fflate";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
@@ -54,6 +55,15 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await ben.getByRole("button", { name: "Next: your duck" }).click();
   await expect(ben.getByLabel("Name", { exact: true })).toHaveValue("Ben");
   await ben.getByRole("button", { name: "Blend our libraries" }).click();
+  // The story plays by itself, then hands over to the blend.
+  const story = ben.getByRole("dialog", { name: "Blend story" });
+  await expect(story).toContainText("Ana & Ben, your blend is ready");
+  await story.getByRole("button", { name: "Next" }).click();
+  await expect(story).toContainText("Your taste match");
+  await story.getByRole("button", { name: "Next" }).click();
+  await expect(story).toContainText("The song that brings you together");
+  await noSideScroll(ben);
+  await story.getByRole("button", { name: "Close" }).click();
   await expect(ben.getByRole("heading", { name: "Ana & Ben" })).toBeVisible();
   await expect(ben.getByText("The record you share most is meadow")).toBeVisible();
   await expect(ben.getByRole("row", { name: "Plays 160 16" })).toBeVisible();
@@ -62,6 +72,7 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await noSideScroll(ben);
 
   // Ana's page changes by itself.
+  await ana.getByRole("dialog", { name: "Blend story" }).getByRole("button", { name: "Close" }).click({ timeout: 10_000 });
   await expect(ana.getByRole("heading", { name: "Ana & Ben" })).toBeVisible({ timeout: 10_000 });
 
   const stranger = await visitor(browser);
@@ -75,4 +86,23 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await expect(ana.getByRole("heading", { name: "Blend your music" })).toBeVisible();
   await ben.reload();
   await expect(ben.getByRole("heading", { name: "No ducks here" })).toBeVisible();
+});
+
+test("the sample blend makes a playlist file and a share picture", async ({ browser }) => {
+  const page = await visitor(browser);
+  await page.goto("/");
+  await page.getByRole("button", { name: "See a sample blend first" }).click();
+  const story = page.getByRole("dialog", { name: "Blend story" });
+  await expect(story).toBeVisible({ timeout: 15_000 });
+  for (let i = 0; i < 4; i++) await story.getByRole("button", { name: "Next" }).click();
+  const [picture] = await Promise.all([page.waitForEvent("download"), story.getByRole("button", { name: "Share this story" }).click()]);
+  expect(picture.suggestedFilename()).toBe("Sample A and Sample B blend.png");
+  expect((await readFile(await picture.path())).length).toBeGreaterThan(20_000);
+  await story.getByRole("button", { name: "See your blend" }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download the playlist" }).click()]);
+  expect(file.suggestedFilename()).toBe("Sample A + Sample B.csv");
+  const lines = (await readFile(await file.path(), "utf8")).trimEnd().split("\r\n");
+  expect(lines[0]).toBe("Track name,Artist name,Album,Playlist name");
+  expect(lines).toHaveLength(51);
+  await expect(page.getByText("This pair isn’t on the public pond.")).toBeVisible();
 });

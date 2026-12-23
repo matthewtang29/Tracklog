@@ -20,7 +20,8 @@ export function createApp(db: Db, { catalog = itunes, writesPer10Min = 30, trust
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
-        scriptSrc: ["'self'"], connectSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        connectSrc: ["'self'", "https://*.mzstatic.com"],  // covers, for the share picture
         imgSrc: ["'self'", "data:", "https://*.mzstatic.com"],
         styleSrc: ["'self'"], fontSrc: ["'self'"], workerSrc: ["'self'"],
         upgradeInsecureRequests: null,

@@ -29,9 +29,10 @@ Or run it as it would be in production, with a real Postgres: `docker compose up
 2. The services spell songs differently ("Get You (feat. Kali Uchis)" and "Get You"), so songs, artists and albums are matched on a [cleaned key](shared/normalize.ts).
 3. The [`listening` view](server/migrations/001_init.sql) turns plays into a share of each person's listening, so 20,000 plays and 2,000 plays compare fairly.
 4. [`match.sql`](server/sql/match.sql) ranks shared albums by the smaller of the two shares, so one person's obsession can't win alone. With no shared album, it falls back to a shared artist.
-5. [`playlist.sql`](server/sql/playlist.sql) builds the mix with window functions: songs you both play, then shared artists, then turns between your favourites.
-6. Every number on the result page is its own query in [`server/sql`](server/sql).
-7. The pond uses keyset pagination, so late pages cost the same as the first.
+5. [`playlist.sql`](server/sql/playlist.sql) builds 50 songs by the four rules [Spotify's engineers published for Blend](https://engineering.atspotify.com/2021/12/a-look-behind-blend-the-personalized-playlist-for-youand-you/): relevant, democratic, equal and coherent. It's redrawn daily with a weighted random draw that is seeded by the date.
+6. The playlist downloads as a CSV that playlist tools can load into Apple Music or Spotify.
+7. Every number on the result page is its own query in [`server/sql`](server/sql).
+8. The pond uses keyset pagination, so late pages cost the same as the first.
 
 | Endpoint | What it does |
 | --- | --- |

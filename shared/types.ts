@@ -46,7 +46,8 @@ export interface PondPair {
 }
 export interface PondPage { pairs: PondPair[]; total: number; nextCursor: string | null }
 
-export interface PlaylistTrack { title: string; artist: string; tier: 1 | 2 | 3; from: 1 | 2 | null }
+/** from: whose song it is, or null when both play it. */
+export interface PlaylistTrack { title: string; artist: string; album: string | null; from: 1 | 2 | null }
 export interface SongPlays { title: string; artist: string; plays: number }
 export interface PersonAnalysis {
   songs: number; artists: number; albums: number; plays: number; skips: number; hours: number; loved: number; unplayed: number;
