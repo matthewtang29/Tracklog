@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Blend, PersonAnalysis } from "../../../shared/types.ts";
-import { APP_NAME } from "./LibraryUpload.tsx";
+import { APP_NAME } from "./LibraryForm.tsx";
 
 type Complete = Extract<Blend, { status: "complete" }>;
 const n = (v: number) => v.toLocaleString();

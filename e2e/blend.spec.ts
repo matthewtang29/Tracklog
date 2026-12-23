@@ -19,20 +19,23 @@ const appleFile = (...artists: string[]) => ({ name: "Library.xml", mimeType: "t
 const spotifyFile = (...artists: string[]) => ({ name: "my_spotify_data.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({
   "Spotify Extended Streaming History/Streaming_History_Audio_2026_0.json": strToU8(JSON.stringify(artists.flatMap((a) => Array.from({ length: 8 }, (_, i) => ({
     ts: `2026-05-0${i + 1}T10:00:00Z`, ms_played: 200000, master_metadata_track_name: `${a} ${i} - Remastered`, master_metadata_album_artist_name: `${a} band`, master_metadata_album_album_name: a, padding: "x".repeat(100_000) }))))) })) });
+const showTitle = (page: Page) => page.evaluate(() => window.scrollTo({ top: innerHeight * 1.35, behavior: "instant" }));
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 test("two friends on different apps blend, join the pond, and delete it", async ({ browser }) => {
   const ana = await visitor(browser);
   await ana.goto("/");
+  // The pond comes first; the name and the button surface as you scroll.
+  await expect(ana.getByText("Nobody’s on the pond yet")).toBeVisible();
+  await expect(ana.getByRole("link", { name: "Start a blend" })).toBeHidden();
+  await showTitle(ana);
   await ana.getByRole("link", { name: "Start a blend" }).click();
   await ana.getByTestId("file").setInputFiles({ name: "x.xml", mimeType: "text/xml", buffer: Buffer.from("<html>") });
   await expect(ana.getByRole("alert")).toContainText("can't be read");
   await ana.getByTestId("file").setInputFiles(appleFile("meadow", "creek"));
   await expect(ana.getByText("Your Apple Music library is in.")).toBeVisible();
-  await ana.getByRole("button", { name: "Next: your duck" }).click();
   await ana.getByLabel("Name", { exact: true }).fill("Ana");
-  await ana.getByText("Headphones").click();
   await ana.getByRole("button", { name: "Get my link" }).click();
   const link = await ana.getByLabel("Your link").inputValue();
 
@@ -44,7 +47,6 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await ben.getByTestId("file").setInputFiles(spotifyFile("tunnel"));
   await expect(ben.getByText("Your Spotify library is in.")).toBeVisible();
   await noSideScroll(ben);
-  await ben.getByRole("button", { name: "Next: your duck" }).click();
   await ben.getByLabel("Name", { exact: true }).fill("Ben");
   await noSideScroll(ben);
   await ben.getByRole("button", { name: "Blend our libraries" }).click();
@@ -52,7 +54,6 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await expect(ben.getByRole("alert")).toContainText("don't share a single artist");
   await ben.getByRole("button", { name: "Use a different file" }).click();
   await ben.getByTestId("file").setInputFiles(spotifyFile("tunnel", "meadow"));
-  await ben.getByRole("button", { name: "Next: your duck" }).click();
   await expect(ben.getByLabel("Name", { exact: true })).toHaveValue("Ben");
   await ben.getByRole("button", { name: "Blend our libraries" }).click();
   // The story plays by itself, then hands over to the blend.
@@ -75,23 +76,36 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await ana.getByRole("dialog", { name: "Blend story" }).getByRole("button", { name: "Close" }).click({ timeout: 10_000 });
   await expect(ana.getByRole("heading", { name: "Ana & Ben" })).toBeVisible({ timeout: 10_000 });
 
+  // Last step: each dresses their own duck. The pair is public only once both have.
   const stranger = await visitor(browser);
+  await ana.getByText("Headphones").click();
+  await ana.getByRole("button", { name: "Put us on the pond" }).click();
+  await expect(ana.getByText("You two")).toBeVisible();
   await stranger.goto("/");
-  await expect(stranger.getByRole("heading", { name: "1 pair on the pond" })).toBeVisible();
-  await stranger.getByRole("button", { name: /Ana & Ben/ }).click();
+  await expect(stranger.getByText("Nobody’s on the pond yet")).toBeVisible();
+  await noSideScroll(ben);
+  await ben.getByText("Sun hat").click();
+  await ben.getByRole("button", { name: "Put us on the pond" }).click();
+  await expect(ben.getByText("You two")).toBeVisible();
+  await noSideScroll(ben);
+  await stranger.reload();
+  await expect(stranger.getByText("1 pair on the pond")).toBeVisible();
+  await stranger.getByRole("button", { name: /Ana's duck and Ben's duck carrying meadow/ }).press("Enter");
   await expect(stranger.getByRole("dialog")).toContainText("They both play meadow");
 
+  await ana.goto(link);
   ana.on("dialog", (d) => d.accept());
   await ana.getByRole("button", { name: /Delete this blend/ }).click();
-  await expect(ana.getByRole("heading", { name: "Blend your music" })).toBeVisible();
-  await ben.reload();
+  await expect(ana.getByText("Nobody’s on the pond yet")).toBeVisible();
+  await ben.goto(link);
   await expect(ben.getByRole("heading", { name: "No ducks here" })).toBeVisible();
 });
 
 test("the sample blend makes a playlist file and a share picture", async ({ browser }) => {
   const page = await visitor(browser);
   await page.goto("/");
-  await page.getByRole("button", { name: "See a sample blend first" }).click();
+  await showTitle(page);
+  await page.getByRole("button", { name: "Try a sample" }).click();
   const story = page.getByRole("dialog", { name: "Blend story" });
   await expect(story).toBeVisible({ timeout: 15_000 });
   for (let i = 0; i < 4; i++) await story.getByRole("button", { name: "Next" }).click();
@@ -104,5 +118,5 @@ test("the sample blend makes a playlist file and a share picture", async ({ brow
   const lines = (await readFile(await file.path(), "utf8")).trimEnd().split("\r\n");
   expect(lines[0]).toBe("Track name,Artist name,Album,Playlist name");
   expect(lines).toHaveLength(51);
-  await expect(page.getByText("This pair isn’t on the public pond.")).toBeVisible();
+  await expect(page.getByText("Your playlist is saved.")).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { albumKey, artistKey, titleKey } from "../shared/normalize.ts";
-import type { Album, Blend, JoinInput, MatchKind, Person, PersonAnalysis, PlaylistTrack, PondPage, PondPair, SeatTicket, Together, TrackInput } from "../shared/types.ts";
+import type { Album, Blend, DressInput, JoinInput, MatchKind, Person, PersonAnalysis, PlaylistTrack, PondPage, PondPair, SeatTicket, Together, TrackInput } from "../shared/types.ts";
 import type { Catalog, CatalogAlbum } from "./catalog.ts";
 import { SQL, type Db, type Queryable } from "./db.ts";
 
@@ -170,6 +170,18 @@ export function blendService(db: Db, catalog: Catalog) {
     };
   }
 
+  /** Whose secret token this is. */
+  async function seatOf(code: string, token: string): Promise<{ id: number; blendId: number }> {
+    const rows = await db.query<{ id: number; blendId: number; tokenHash: string }>(
+      `SELECT p.id, p.blend_id AS "blendId", p.token_hash AS "tokenHash"
+       FROM participants p JOIN blends b ON b.id = p.blend_id WHERE b.code = $1`, [code]);
+    if (!rows.length) throw notFound();
+    const given = Buffer.from(hash(token));
+    const mine = rows.find((r) => timingSafeEqual(Buffer.from(r.tokenHash), given));
+    if (!mine) throw new ApiError(403, "forbidden", "Only the two people in this blend can change it.");
+    return mine;
+  }
+
   return {
     get,
 
@@ -198,16 +210,17 @@ export function blendService(db: Db, catalog: Catalog) {
       return { code, seat: 2, token, blend: await get(code) };
     },
 
+    /** Changes your own duck, and says whether you want the pair on the public pond. */
+    async dress(code: string, token: string, { duck, showInPond }: DressInput): Promise<Blend> {
+      const me = await seatOf(code, token);
+      await db.query("UPDATE participants SET duck = $2::jsonb, show_in_pond = $3 WHERE id = $1", [me.id, JSON.stringify(duck), showInPond]);
+      return get(code);
+    },
+
     /** Either person can take the pair, and both people's songs, out for good. */
     async remove(code: string, token: string): Promise<void> {
-      const rows = await db.query<{ blendId: number; tokenHash: string }>(
-        `SELECT p.blend_id AS "blendId", p.token_hash AS "tokenHash"
-         FROM participants p JOIN blends b ON b.id = p.blend_id WHERE b.code = $1`, [code]);
-      if (!rows.length) throw notFound();
-      const given = Buffer.from(hash(token));
-      const mine = rows.find((r) => timingSafeEqual(Buffer.from(r.tokenHash), given));
-      if (!mine) throw new ApiError(403, "forbidden", "Only the two people in this blend can remove it.");
-      await db.query("DELETE FROM blends WHERE id = $1", [mine.blendId]);
+      const me = await seatOf(code, token);
+      await db.query("DELETE FROM blends WHERE id = $1", [me.blendId]);
     },
 
     async pond(cursor: string | null, limit = 24): Promise<PondPage> {

@@ -1,4 +1,4 @@
-import type { Blend, JoinInput, PondPage, SeatTicket } from "../../shared/types.ts";
+import type { Album, Blend, DressInput, JoinInput, Person, PondPage, SeatTicket } from "../../shared/types.ts";
 
 export class RequestError extends Error {
   code: string;
@@ -26,6 +26,10 @@ export const joinBlend = async (code: string, input: JoinInput) => call<SeatTick
 export const removeBlend = (code: string, token: string) =>
   call<void>(`/blends/${encodeURIComponent(code)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
 
+export const dressDuck = (code: string, token: string, input: DressInput) => call<Blend>(`/blends/${encodeURIComponent(code)}/duck`, {
+  method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(input),
+});
+
 // There are no accounts: this browser remembers which blends it belongs to.
 const KEY = "pondmates-seats";
 export type Seats = Record<string, { seat: 1 | 2; token: string }>;
@@ -35,3 +39,15 @@ export function mySeats(): Seats {
 const store = (seats: Seats) => { try { localStorage.setItem(KEY, JSON.stringify(seats)); } catch { /* storage blocked */ } };
 export const saveSeat = ({ code, seat, token }: SeatTicket) => store({ ...mySeats(), [code]: { seat, token } });
 export const forgetSeat = (code: string) => { const { [code]: _, ...rest } = mySeats(); store(rest); };
+
+/** The pairs this browser put on the water, so they can be picked out from everyone else's. */
+export interface MyPair { people: [Person, Person]; album: Album | null; score: number; matchKind: "album" | "artist"; waitingFor: string | null }
+const PAIRS = "pondmates-pairs";
+export function myPairs(): (MyPair & { code: string })[] {
+  const seats = mySeats();
+  try { return Object.entries(JSON.parse(localStorage.getItem(PAIRS) ?? "{}") as Record<string, MyPair>).filter(([code]) => seats[code]).map(([code, p]) => ({ ...p, code })); } catch { return []; }
+}
+export function savePair(code: string, pair: MyPair | null) {
+  const { [code]: _, ...rest } = Object.fromEntries(myPairs().map(({ code: c, ...p }) => [c, p]));
+  try { localStorage.setItem(PAIRS, JSON.stringify(pair ? { ...rest, [code]: pair } : rest)); } catch { /* storage blocked */ }
+}

@@ -6,7 +6,7 @@ export const FEATHERS = {
   rose: "#ef8fa0", plum: "#74496e", sky: "#8cc4ea", ink: "#2b2d42", clay: "#d9683f",
 } as const;
 export const BILLS = { amber: "#f29a2e", coral: "#ee6a50", olive: "#a9a13c", charcoal: "#4a4a52" } as const;
-export const EXTRAS = ["none", "headphones", "shades", "glasses", "bowtie", "scarf", "flower"] as const;
+export const EXTRAS = ["none", "headphones", "shades", "glasses", "bowtie", "scarf", "flower", "sunhat", "beanie", "leaf"] as const;
 
 export type Feather = keyof typeof FEATHERS;
 export type Bill = keyof typeof BILLS;
@@ -32,6 +32,8 @@ export interface JoinInput {
   showInPond: boolean;
   tracks: TrackInput[];
 }
+
+export type DressInput = Pick<JoinInput, "duck" | "showInPond">;
 
 export interface Person { name: string; service: Service; duck: DuckLook }
 export interface Album { title: string; artist: string; artworkUrl: string | null; url: string | null }

@@ -5,5 +5,5 @@ export default defineConfig({
   plugins: [react()],
   build: { outDir: "../dist", emptyOutDir: true, assetsInlineLimit: 0 },
   worker: { format: "es" },
-  server: { port: 5173, proxy: { "/api": "http://localhost:3000" }, fs: { allow: [".."] } },
+  server: { port: 5173, proxy: { "/api": `http://localhost:${process.env.API_PORT ?? 3000}` }, fs: { allow: [".."] } },
 });

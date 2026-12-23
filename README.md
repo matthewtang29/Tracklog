@@ -1,6 +1,6 @@
 # Pondmates
 
-Blend your music with a friend, even if one of you uses Apple Music and the other uses Spotify. Each person uploads their whole library and designs a duck. Every song and play is compared: totals, top artists, songs and albums, genres, forgotten favourites, most skipped, what you share, and what each of you should hear next. Your two ducks then float onto a shared pond carrying the record you have most in common, and you get a 50-song playlist.
+Blend your music with a friend, even if one of you uses Apple Music and the other uses Spotify. Each person uploads their whole library. Every song and play is compared: totals, top artists, songs and albums, genres, forgotten favourites, most skipped, what you share, and what each of you should hear next. You get a 50-song playlist, then you each dress a duck, and the two swim off onto a shared pond with the record you have most in common on their backs.
 
 ## Stack
 
@@ -40,6 +40,7 @@ Or run it as it would be in production, with a real Postgres: `docker compose up
 | `POST /api/blends` | Start a blend |
 | `GET /api/blends/:code` | See a blend |
 | `POST /api/blends/:code/join` | Join it and get the result |
+| `PATCH /api/blends/:code/duck` | Dress your own duck, and choose whether the pair is public |
 | `DELETE /api/blends/:code` | Delete it (needs one of the two tokens) |
 
 ## Why there's no "Log in with Spotify"

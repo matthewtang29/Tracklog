@@ -213,6 +213,25 @@ describe("pond", () => {
   });
 });
 
+describe("dressing", () => {
+  it("changes only your own duck, and the pair goes public once both say so", async () => {
+    const same = filler("same");
+    const { ticket, joinTicket } = await pair(person("Ana", same, { showInPond: false }), person("Ben", same, { showInPond: false }));
+    const duck = { body: "rose", head: "ink", bill: "coral", extra: "sunhat" };
+    const dress = (token: string, body: object) => request(app).patch(`/api/blends/${ticket.code}/duck`).set("Authorization", `Bearer ${token}`).send(body);
+    const total = async () => (await request(app).get("/api/pond")).body.total;
+    await dress("nope", { duck, showInPond: true }).expect(403);
+    await dress(ticket.token, { duck: { ...duck, extra: "crown" }, showInPond: true }).expect(400);
+    const first = (await dress(ticket.token, { duck, showInPond: true }).expect(200)).body;
+    expect(first).toMatchObject({ inPond: false, people: [{ duck }, { duck: { body: "sunny" } }] });
+    expect(await total()).toBe(0);
+    expect((await dress(joinTicket.token, { duck, showInPond: true }).expect(200)).body.inPond).toBe(true);
+    expect(await total()).toBe(1);
+    await dress(ticket.token, { duck, showInPond: false }).expect(200);
+    expect(await total()).toBe(0);
+  });
+});
+
 describe("removing", () => {
   it("needs one of the two people's tokens and deletes everything", async () => {
     const same = filler("same");

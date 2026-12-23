@@ -9,14 +9,17 @@ const keys = <K extends string>(o: Record<K, string>) => Object.keys(o) as [K, .
 const text = (max: number) =>
   z.string().max(2000).transform((s) => s.replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "").replace(/\s+/g, " ").trim().slice(0, max));
 
+const duckSchema = z.object({
+  body: z.enum(keys<Feather>(FEATHERS)), head: z.enum(keys<Feather>(FEATHERS)),
+  bill: z.enum(keys<Bill>(BILLS)), extra: z.enum(EXTRAS),
+});
+export const dressSchema = z.object({ duck: duckSchema, showInPond: z.boolean() });
+
 export const joinSchema = z.object({
   name: text(200).pipe(z.string().min(1, "Give your duck a name.").max(MAX_NAME, `Keep the name to ${MAX_NAME} characters.`))
     .refine((n) => !profanity.hasMatch(n), "Pick a different name. This one is shown publicly."),
   service: z.enum(SERVICES),
-  duck: z.object({
-    body: z.enum(keys<Feather>(FEATHERS)), head: z.enum(keys<Feather>(FEATHERS)),
-    bill: z.enum(keys<Bill>(BILLS)), extra: z.enum(EXTRAS),
-  }),
+  duck: duckSchema,
   showInPond: z.boolean(),
   tracks: z.array(z.object({
     title: text(300).pipe(z.string().min(1)),

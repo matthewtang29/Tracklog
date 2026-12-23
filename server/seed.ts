@@ -9,8 +9,11 @@ const db = await openDb();
 await migrate(db);
 const blends = blendService(db, itunes);
 const albums = [["SOS", "SZA"], ["Blonde", "Frank Ocean"], ["Freudian", "Daniel Caesar"], ["Currents", "Tame Impala"], ["DAMN.", "Kendrick Lamar"],
-  ["IGOR", "Tyler, The Creator"], ["Rumours", "Fleetwood Mac"], ["Brat", "Charli xcx"], ["Discovery", "Daft Punk"]] as const;
-const names = ["Ana", "Ben", "Chidi", "Dee", "Eli", "Fay", "Gus", "Hana", "Ivo", "Jo", "Kai", "Lu", "Max", "Noor", "Omar", "Pia", "Quin", "Rae"];
+  ["IGOR", "Tyler, The Creator"], ["Rumours", "Fleetwood Mac"], ["Brat", "Charli xcx"], ["Discovery", "Daft Punk"],
+  ["Ctrl", "SZA"], ["Melodrama", "Lorde"], ["Channel Orange", "Frank Ocean"], ["Punisher", "Phoebe Bridgers"], ["Flower Boy", "Tyler, The Creator"],
+  ["Renaissance", "Beyoncé"], ["Random Access Memories", "Daft Punk"], ["Lonerism", "Tame Impala"], ["Folklore", "Taylor Swift"]] as const;
+const names = ["Ana", "Ben", "Chidi", "Dee", "Eli", "Fay", "Gus", "Hana", "Ivo", "Jo", "Kai", "Lu", "Max", "Noor", "Omar", "Pia", "Quin", "Rae",
+  "Sol", "Tess", "Uma", "Vik", "Wren", "Xio", "Yuki", "Zed", "Amir", "Bea", "Cy", "Dara", "Emi", "Finn", "Gia", "Hugo", "Isla", "Jun"];
 const at = <T>(list: readonly T[], i: number) => list[i % list.length]!;
 const look = (i: number): DuckLook => ({
   body: at(Object.keys(FEATHERS) as Feather[], i * 3 + 2), head: at(Object.keys(FEATHERS) as Feather[], i * 7),

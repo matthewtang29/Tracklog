@@ -37,14 +37,14 @@ export function Story({ blend, onClose }: { blend: Complete; onClose: () => void
   }
 
   const pages: ReactNode[] = [
-    <><div className="two"><Duck look={a.duck} label={`${a.name}'s duck`} /><Duck look={b.duck} label={`${b.name}'s duck`} flip /></div>
+    <><div className="two"><Duck look={a.duck} label={`${a.name}'s duck`} /><Duck look={b.duck} label={`${b.name}'s duck`} /></div>
       <h2>{a.name} & {b.name}, your blend is ready</h2></>,
     <><p className="huge">{blend.score}%</p><h2>Your taste match</h2><p>{verdict(blend.score)}</p></>,
     song ? <><p>The song that brings you together</p><h2 className="big">{song.title}</h2><p>{song.artist}</p>
         <p>{a.name} played it {song.plays[0].toLocaleString()} times, {b.name} {song.plays[1].toLocaleString()}.</p></>
       : <><p>The artist that brings you together</p><h2 className="big">{artist?.name}</h2></>,
     <><h2>Artists you both love</h2><ol>{together.topArtists.slice(0, 5).map((x) => <li key={x.name}>{x.name}</li>)}</ol></>,
-    <><DuckPair people={blend.people} album={blend.album} spin /><h2>{a.name} & {b.name}</h2><p><b className="score">{blend.score}%</b> taste match</p>
+    <><DuckPair people={blend.people} album={blend.album} /><h2>{a.name} & {b.name}</h2><p><b className="score">{blend.score}%</b> taste match</p>
       <div className="row"><button className="btn" onClick={() => void share()}>Share this story</button><button className="btn plain" onClick={onClose}>See your blend</button></div>
       <p role="status">{note}</p></>,
   ];

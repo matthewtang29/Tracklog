@@ -7,7 +7,7 @@ import { ZodError } from "zod";
 import { ApiError, blendService } from "./blends.ts";
 import { itunes, type Catalog } from "./catalog.ts";
 import type { Db } from "./db.ts";
-import { codeSchema, cursorSchema, joinSchema } from "./validation.ts";
+import { codeSchema, cursorSchema, dressSchema, joinSchema } from "./validation.ts";
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 
@@ -44,6 +44,8 @@ export function createApp(db: Db, { catalog = itunes, writesPer10Min = 30, trust
     return parsed.data;
   };
 
+  const bearer = (req: express.Request) => req.get("authorization")?.replace(/^Bearer /, "") ?? "";
+
   api.get("/health", async (_req, res) => { await db.query("SELECT 1"); res.json({ ok: true }); });
   api.get("/pond", async (req, res) => {
     res.json(await blends.pond(req.query.cursor === undefined ? null : cursorSchema.parse(req.query.cursor)));
@@ -53,8 +55,11 @@ export function createApp(db: Db, { catalog = itunes, writesPer10Min = 30, trust
   api.post("/blends/:code/join", writes, library, async (req, res) => {
     res.json(await blends.join(code(req.params.code), joinSchema.parse(req.body)));
   });
+  api.patch("/blends/:code/duck", writes, express.json({ limit: "2kb" }), async (req, res) => {
+    res.json(await blends.dress(code(req.params.code), bearer(req), dressSchema.parse(req.body)));
+  });
   api.delete("/blends/:code", writes, async (req, res) => {
-    await blends.remove(code(req.params.code), req.get("authorization")?.replace(/^Bearer /, "") ?? "");
+    await blends.remove(code(req.params.code), bearer(req));
     res.status(204).end();
   });
   api.use(() => { throw new ApiError(404, "not_found", "No such endpoint."); });
