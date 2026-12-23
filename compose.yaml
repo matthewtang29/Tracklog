@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://pond:pond@db:5432/pondmates
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: pond, POSTGRES_PASSWORD: pond, POSTGRES_DB: pondmates }
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U pond -d pondmates"], interval: 3s, retries: 10 }
+volumes:
+  pgdata:

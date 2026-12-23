@@ -64,8 +64,12 @@ export function blendService(db: Db, catalog: Catalog) {
     if (!claimed.length) return;
     let found: CatalogAlbum | null = null;
     try {
-      if (blend.album) found = await catalog.findAlbum(blend.album.title, blend.album.artist);
-      else {
+      if (blend.album) {
+        const [song] = await db.query<{ title: string }>(
+          `SELECT t.title FROM listening l JOIN tracks t ON t.id = l.track_id
+           WHERE l.blend_id = $1 AND l.album_id = $2 ORDER BY l.share DESC, t.id LIMIT 1`, [blend.id, blend.albumId]);
+        found = await catalog.findAlbum(blend.album.title, blend.album.artist, song?.title ?? null);
+      } else {
         const [song] = await db.query<{ title: string; artist: string }>(SQL.topSharedSong, [blend.id]);
         if (song) found = await catalog.findAlbumOfSong(song.title, song.artist);
       }
