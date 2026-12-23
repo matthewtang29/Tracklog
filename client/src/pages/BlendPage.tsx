@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import type { Blend } from "../../../shared/types.ts";
+import type { Blend, DuckLook } from "../../../shared/types.ts";
 import { forgetSeat, getBlend, joinBlend, mySeats, removeBlend, RequestError, saveSeat } from "../api.ts";
 import { Analysis } from "../components/Analysis.tsx";
 import { BlendPlaylist } from "../components/BlendPlaylist.tsx";
@@ -18,7 +18,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   }}>{state || label}</button>;
 }
 
-function Result({ blend, remove, fresh }: { blend: Extract<Blend, { status: "complete" }>; remove: (() => void) | null; fresh: boolean }) {
+function Result({ blend, remove, fresh, draft }: { draft: RefObject<DuckLook | null>; blend: Extract<Blend, { status: "complete" }>; remove: (() => void) | null; fresh: boolean }) {
   const [a, b] = blend.people;
   const [story, setStory] = useState(fresh);
   const { album } = blend;
@@ -41,7 +41,7 @@ function Result({ blend, remove, fresh }: { blend: Extract<Blend, { status: "com
         <BlendPlaylist blend={blend} onStory={() => setStory(true)} />
         {remove && <p className="remove"><button className="link" onClick={remove}>Delete this blend and both libraries</button></p>}
       </Shore>
-      {mine && <DressDuck blend={blend} mine={mine} />}
+      {mine && <DressDuck blend={blend} mine={mine} draft={draft} />}
     </main>
   );
 }
@@ -54,11 +54,13 @@ export function BlendPage() {
   const seat = mySeats()[code];
   // The story plays once by itself: when a blend finishes in front of you.
   const sawWaiting = useRef(useLocation().state?.story === true);
+  const draft = useRef<DuckLook | null>(null);
   const waiting = blend?.status === "waiting" && seat !== undefined;
 
   useEffect(() => {
     let stale = false;
     setBlend(null);
+    draft.current = null;
     setError(null);
     getBlend(code).then((b) => { if (!stale) setBlend(b); }, (e: RequestError) => { if (!stale) setError(e); });
     return () => { stale = true; };
@@ -80,13 +82,13 @@ export function BlendPage() {
 
   if (error) return <main><Shore last><h1>{error.code === "not_found" ? "No ducks here" : "That didn’t load"}</h1><p className="lead">{error.message}</p><Link className="btn" to="/">Back to the pond</Link></Shore></main>;
   if (!blend) return <main><Shore last><p className="lead" role="status">Finding the ducks…</p></Shore></main>;
-  if (blend.status === "complete") return <Result blend={blend} remove={seat ? () => void remove() : null} fresh={sawWaiting.current} />;
+  if (blend.status === "complete") return <Result blend={blend} remove={seat ? () => void remove() : null} fresh={sawWaiting.current} draft={draft} />;
 
   const [first] = blend.people;
   if (seat) {
     const link = `${location.origin}/b/${code}`;
     return (
-      <main><Shore last>
+      <main><Shore>
         <div className="library">
           <div className="head"><h1>Now invite your friend</h1><p className="lead">Send this link to one person. When they’ve uploaded their library, this page turns into your blend.</p></div>
           <div className="records">
@@ -97,10 +99,11 @@ export function BlendPage() {
             <label htmlFor="link">Your link</label>
             <div className="row"><input id="link" readOnly value={link} onFocus={(e) => e.target.select()} /><CopyButton text={link} label="Copy link" /></div>
             <p className="quiet">You can close this page and come back to the same link in this browser.</p>
+            <p><a href="#duck">Dress your duck while you wait</a></p>
             <p><button className="link" onClick={() => void remove()}>Cancel this blend</button></p>
           </div>
         </div>
-      </Shore></main>
+      </Shore><DressDuck blend={blend} mine={seat} draft={draft} /></main>
     );
   }
   return (

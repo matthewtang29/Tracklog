@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Album, PondPair } from "../../../shared/types.ts";
+import { drift, separate, turnTo, type Body } from "../bump.ts";
 import { PairArt, pairLabel } from "./DuckPair.tsx";
 
 /** A pair on the water. `mine` ones never swim out of sight. */
 export interface Swimmer extends Omit<PondPair, "album"> { album: Album | null; mine?: boolean }
-interface Body { x: number; y: number; heading: number; speed: number; sway: number; held: boolean; fresh: boolean }
 
 const TAU = Math.PI * 2;
-const turnTo = (from: number, to: number, most: number) => {
-  const d = ((((to - from) % TAU) + TAU * 1.5) % TAU) - Math.PI;
-  return from + Math.max(-most, Math.min(most, d));
-};
 const sizeFor = (w: number) => (w < 600 ? 158 : w < 1000 ? 184 : 216);
 const countFor = (w: number, h: number) => Math.max(6, Math.min(18, Math.round((w * h) / (w < 600 ? 42_000 : 66_000))));
 
@@ -84,7 +80,7 @@ export function Pond({ pairs, title, wordmark, words, onOpen, onNeedMore }: {
     for (const id of bodies.current.keys()) if (!shown.some((p) => p.id === id)) bodies.current.delete(id);
     for (const p of shown) {
       if (bodies.current.has(p.id)) continue;
-      const b: Body = { x: 0, y: 0, heading: 0, speed: 15 + Math.random() * 13, sway: Math.random() * TAU, held: false, fresh: false };
+      const b: Body = { x: 0, y: 0, heading: 0, speed: 15 + Math.random() * 13, sway: Math.random() * TAU, held: false, fresh: false, vx: 0, vy: 0, turn: 0, turning: 0 };
       if (p.mine) Object.assign(b, { x: w < 600 ? w / 2 : w * 0.14, y: still.current ? h * 0.6 : h + r, heading: -Math.PI / 2, speed: 85, fresh: true });
       else if (!settled.current || still.current) {
         let best = -1;
@@ -96,15 +92,17 @@ export function Pond({ pairs, title, wordmark, words, onOpen, onNeedMore }: {
         }
         b.heading = Math.random() * TAU;
       } else {
-        const side = Math.floor(Math.random() * 4);
+        const narrow = w < 760; // the lettering fills the bottom of a phone, so nobody comes in from there
+        const side = Math.floor(Math.random() * (narrow ? 3 : 4));
         b.x = side === 0 ? -r : side === 1 ? w + r : Math.random() * w;
         if (side === 3) b.x = (Math.random() < 0.5 ? 0.12 : 0.88) * w; // either side of the lettering
-        b.y = side === 2 ? -r : side === 3 ? h + r : Math.random() * h * 0.75;
+        b.y = side === 2 ? -r : side === 3 ? h + r : Math.random() * h * (narrow ? 0.55 : 0.75);
         b.heading = Math.atan2(h * (0.25 + Math.random() * 0.5) - b.y, w * (0.2 + Math.random() * 0.6) - b.x);
       }
       bodies.current.set(p.id, b);
     }
     // Your own pair can arrive before the pond has loaded; everyone else should still already be out there.
+    if (!settled.current || still.current) separate([...bodies.current.values()], r, 40, false);
     settled.current ||= shown.some((p) => !p.mine);
     draw();
   }, [shown, dims]);
@@ -153,7 +151,12 @@ export function Pond({ pairs, title, wordmark, words, onOpen, onNeedMore }: {
           }
           b.x += Math.cos(b.heading) * pace * dt;
           b.y += Math.sin(b.heading) * pace * dt;
+          drift(b, dt);
         }
+      }
+      const all = list.map(([, b]) => b);
+      separate(all, r);
+      for (const [, b] of list) {
         // Make room for the wordmark: slide to the nearer shore.
         if (room > 0.02) {
           const inside = hh + r * 0.62 - Math.abs(b.y - cy);
@@ -174,11 +177,9 @@ export function Pond({ pairs, title, wordmark, words, onOpen, onNeedMore }: {
             b.heading = turnTo(b.heading, over ? (Math.cos(b.heading) > 0 ? -0.35 : Math.PI + 0.35) : side > 0 ? 0 : Math.PI, 1.5 * dt);
           }
         }
-        for (const [other, o] of list) {
-          if (other === id) continue;
-          const dx = b.x - o.x, dy = b.y - o.y, gap = Math.hypot(dx, dy) || 1;
-          if (gap < r * 1.55) { const push = (1 - gap / (r * 1.55)) * 46 * dt; b.x += (dx / gap) * push; b.y += (dy / gap) * push; }
-        }
+      }
+      for (const [id, b] of list) {
+        const mine = shown.find((p) => p.id === id)?.mine;
         if (!mine && (b.x < -r * 1.1 || b.x > w + r * 1.1 || b.y < -r * 1.1 || b.y > h + r * 1.1)) {
           if (room < 0.3) { bodies.current.delete(id); replace(id); if (queue.current.length <= list.length) comeBack(b, id, w, h); }
         }

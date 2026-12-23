@@ -97,7 +97,8 @@ export function PondPageView() {
           <Pond pairs={swimmers} title={surfaced} wordmark={wordmark} words={words} onOpen={setOpen} onNeedMore={more} />
           <a className="first" href="#title" ref={words}>
             <b>Blend Apple&nbsp;Music and Spotify with a&nbsp;friend</b>
-            <span>{total === null ? "Scroll to start" : total === 0 ? "Nobody’s on the pond yet. Scroll to be the first pair." : `${total.toLocaleString()} ${total === 1 ? "pair" : "pairs"} on the pond. Scroll to add yours.`}</span>
+            <span>{total === null ? "Scroll to start" : total === 0 ? "Nobody’s on the pond yet. Scroll to be the first pair." : `${total.toLocaleString()} ${total === 1 ? "pair" : "pairs"} on the pond. Blend with a friend to add yours.`}</span>
+            <svg viewBox="0 0 60 26" aria-hidden="true"><path d="M6 6C15 10 24 16 31 21 37 15 45 9 55 5" /></svg>
           </a>
           {error && <p className="error afloat-note" role="alert">{error} <button className="link" onClick={() => void load(cursor.current ?? undefined)}>Try again</button></p>}
           <svg className="defs" aria-hidden="true"><filter id="underwater" x="-10%" y="-30%" width="120%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".008 .021" numOctaves="2" seed="7" /><feDisplacementMap ref={warp} in="SourceGraphic" scale="90" xChannelSelector="R" yChannelSelector="G" /></filter></svg>

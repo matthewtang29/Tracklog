@@ -38,6 +38,11 @@ test("two friends on different apps blend, join the pond, and delete it", async 
   await ana.getByLabel("Name", { exact: true }).fill("Ana");
   await ana.getByRole("button", { name: "Get my link" }).click();
   const link = await ana.getByLabel("Your link").inputValue();
+  // While she waits she can dress her duck. One choice is saved, one is still unsaved when Ben joins.
+  await ana.getByText("Beanie").click();
+  await ana.getByRole("button", { name: "Save my duck" }).click();
+  await expect(ana.getByText("Saved. You can change it any time.")).toBeVisible();
+  await ana.getByTitle("Plum").first().click();
 
   const ben = await visitor(browser, 375);
   await ben.goto(link);
@@ -78,6 +83,8 @@ test("two friends on different apps blend, join the pond, and delete it", async 
 
   // Last step: each dresses their own duck. The pair is public only once both have.
   const stranger = await visitor(browser);
+  await expect(ana.getByRole("radio", { name: "Beanie" })).toBeChecked();
+  await expect(ana.getByRole("radio", { name: "Plum" }).first()).toBeChecked();
   await ana.getByText("Headphones").click();
   await ana.getByRole("button", { name: "Put us on the pond" }).click();
   await expect(ana.getByText("You two")).toBeVisible();

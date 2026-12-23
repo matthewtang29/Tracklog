@@ -115,6 +115,9 @@ fieldset { border: 0; padding: 0; margin: 0 0 22px; min-width: 0; }
   color: #fffbef; -webkit-text-stroke: .16em #17293f; paint-order: stroke fill; stroke-linejoin: round; font-family: var(--hand); opacity: var(--first, 1); }
 .first b { display: block; max-width: 15em; font-size: clamp(2.9rem, 4.6vw, 4rem); font-weight: 800; line-height: 1.02; -webkit-text-stroke-width: .13em; letter-spacing: -.02em; margin-bottom: 14px; }
 .first span { font-size: 1.2rem; font-weight: 700; line-height: 1.3; letter-spacing: .01em; -webkit-text-stroke-width: .28em; }
+.first svg { width: 46px; margin: 8px auto 0; overflow: visible; animation: nod 2.4s ease-in-out infinite; }
+.first path { fill: none; stroke: #fffbef; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1.5px #17293f) drop-shadow(0 0 1.5px #17293f); }
+@keyframes nod { 50% { transform: translateY(5px); } }
 .up .first, .deep .first { pointer-events: none; }
 .afloat-note { position: absolute; top: 16px; left: 50%; translate: -50% 0; width: min(520px, 100% - 32px); z-index: 5; }
 .defs { position: absolute; width: 0; height: 0; }
@@ -221,6 +224,8 @@ fieldset { border: 0; padding: 0; margin: 0 0 22px; min-width: 0; }
 .wardrobe svg { width: 58px; height: 61px; margin: 0 auto 5px; }
 .wardrobe label:hover > span { background: var(--line); }
 .wardrobe input:checked + span { box-shadow: inset 0 0 0 3px var(--ink); }
+.dress .solo { width: 58%; margin: 0 auto; rotate: 6deg; }
+.dress .solo svg { display: block; width: 100%; height: 100%; }
 .dress .quiet { margin: 14px 0 6px; }
 
 /* Slips of paper and the story */
@@ -264,11 +269,11 @@ dialog { border: 0; padding: 0; color: var(--ink); }
   .totals tbody tr:first-child td { font-size: 1.55rem; }
   .dress { padding-top: 24px; gap: 0; }
   .swatches { grid-template-columns: repeat(5, 50px); gap: 2px 8px; } .wardrobe { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wardrobe label > span { font-size: .875rem; }
-  .afloat { top: 0; z-index: 1; padding: 0; margin: 0 -20px; background: var(--water-small) center 30% / 300%; } .afloat .pair-art { height: 26svh; margin: 8px 0; }
+  .afloat { top: 0; z-index: 1; padding: 0; margin: 0 -20px; background: var(--water-small) center 30% / 300%; } .afloat .pair-art, .dress .solo { width: 100%; rotate: none; height: 26svh; margin: 8px 0; }
 }
 @media (min-width: 821px) { .playlist { columns: 2; column-gap: 64px; } .playlist li { break-inside: avoid; } }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto; }
-  .foot, .ink path, .story .page, .story .progress .now { animation: none; } .ink path { stroke-dasharray: none; }
+  .foot, .first svg, .ink path, .story .page, .story .progress .now { animation: none; } .ink path { stroke-dasharray: none; }
   .vinyl, .btn { transition: none; }
 }
