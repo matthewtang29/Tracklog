@@ -1,0 +1,168 @@
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../server/app.ts";
+import { migrate, openDb, openEmbedded, type Db } from "../server/db.ts";
+import type { JoinInput } from "../shared/types.ts";
+import { fakeCatalog, filler, person, track } from "./helpers.ts";
+
+let db: Db;
+let app: ReturnType<typeof createApp>;
+beforeAll(async () => {
+  // CI sets TEST_DATABASE_URL to run the same tests on a real Postgres server.
+  db = process.env.TEST_DATABASE_URL ? await openDb(process.env.TEST_DATABASE_URL) : await openEmbedded();
+  await migrate(db);
+  app = createApp(db, { catalog: fakeCatalog, writesPer10Min: 10_000 });
+}, 60_000);
+afterAll(() => db.close());
+beforeEach(() => db.query("TRUNCATE blends, participants, participant_tracks, tracks, albums, artists RESTART IDENTITY CASCADE"));
+
+const create = async (p: JoinInput) => (await request(app).post("/api/blends").send(p).expect(201)).body;
+const join = (code: string, p: JoinInput) => request(app).post(`/api/blends/${code}/join`).send(p);
+async function pair(a: JoinInput, b: JoinInput) {
+  const ticket = await create(a);
+  const res = await join(ticket.code, b).expect(200);
+  return { ticket, blend: res.body.blend, joinTicket: res.body };
+}
+
+describe("matching", () => {
+  it("matches the same album across services despite different spellings", async () => {
+    const { blend } = await pair(
+      person("Ana", [track("Get You (feat. Kali Uchis)", "Daniel Caesar", "Freudian", 9), ...filler("a")]),
+      person("Ben", [track("Best Part", "Daniel Caesar & H.E.R.", "Freudian (Deluxe)", 4), ...filler("b")], { service: "spotify" }));
+    expect(blend).toMatchObject({ status: "complete", matchKind: "album", album: { title: "Freudian" }, sharedArtists: ["Daniel Caesar"] });
+  });
+
+  it("picks the album both play, not one person's obsession", async () => {
+    const { blend } = await pair(
+      person("Ana", [track("x", "X", "Obsession", 900), track("y", "Y", "Common", 100), ...filler("a")]),
+      person("Ben", [track("x", "X", "Obsession", 1), track("y", "Y", "Common", 90), ...filler("b", 9)]));
+    expect(blend.album.title).toBe("Common");
+  });
+
+  it("falls back to a shared artist when no album is shared", async () => {
+    const { blend } = await pair(
+      person("Ana", [track("one", "SZA", "Ctrl", 2), ...filler("a")]),
+      person("Ben", [track("two", "SZA", "SOS", 9), ...filler("b")]));
+    expect(blend).toMatchObject({ matchKind: "artist", album: { title: "SOS", artist: "SZA" } });
+  });
+
+  it("borrows the album when only one file names it", async () => {
+    const { blend } = await pair(
+      person("Ana", [track("Ivy", "Frank Ocean", null, 5), ...filler("a")]),
+      person("Ben", [track("Ivy", "Frank Ocean", "Blonde", 5), ...filler("b")]));
+    expect(blend).toMatchObject({ matchKind: "album", album: { title: "Blonde" } });
+  });
+
+  it("looks the album up when neither file names it", async () => {
+    const { blend } = await pair(
+      person("Ana", [track("Ivy", "Frank Ocean", null, 5), ...filler("a")]),
+      person("Ben", [track("Ivy", "Frank Ocean", null, 5), ...filler("b")]));
+    expect(blend).toMatchObject({ album: { title: "Looked Up", artist: "Frank Ocean" }, inPond: true });
+  });
+
+  it("scores identical taste 100 and slight overlap low", async () => {
+    const same = filler("same");
+    expect((await pair(person("A", same), person("B", same))).blend.score).toBe(100);
+    const slight = await pair(
+      person("A", [track("s", "S", "S", 1), track("a", "A", "A", 99), ...filler("a")]),
+      person("B", [track("s", "S", "S", 1), track("b", "B", "B", 99), ...filler("b")]));
+    expect(slight.blend.score).toBeLessThan(15);
+  });
+
+  it("builds a playlist: shared songs first, no repeats, 3 per artist", async () => {
+    const lots = Array.from({ length: 6 }, (_, i) => track(`t${i}`, "Drake", "Views", 10 - i));
+    const { blend } = await pair(
+      person("Ana", [...lots, ...filler("a", 20)]), person("Ben", [track("t5", "Drake", "Views", 3), ...filler("b", 20)]));
+    expect(blend.playlist).toHaveLength(30);
+    expect(blend.playlist[0]).toMatchObject({ title: "t5", tier: 1, from: null });
+    expect(blend.playlist.filter((t: { artist: string }) => t.artist === "Drake")).toHaveLength(3);
+    expect(new Set(blend.playlist.map((t: { title: string }) => t.title)).size).toBe(30);
+    const rest = blend.playlist.filter((t: { tier: number }) => t.tier === 3).map((t: { from: number }) => t.from);
+    expect(rest.slice(0, 4)).toEqual([1, 2, 1, 2]);
+  });
+});
+
+describe("joining", () => {
+  it("lets a friend retry after no match", async () => {
+    const { code } = await create(person("Ana", filler("a")));
+    const res = await join(code, person("Ben", filler("b"))).expect(422);
+    expect(res.body.error.code).toBe("no_match");
+    expect((await request(app).get(`/api/blends/${code}`)).body.status).toBe("waiting");
+    await join(code, person("Ben", [...filler("b"), ...filler("a", 1)])).expect(200);
+  });
+
+  it("gives the seat to only one of two friends joining at once", async () => {
+    const { code } = await create(person("Ana", filler("a")));
+    const results = await Promise.all([join(code, person("B", filler("a"))), join(code, person("C", filler("a")))]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it("never shows a waiting person's songs", async () => {
+    const { code } = await create(person("Ana", filler("a")));
+    const { body } = await request(app).get(`/api/blends/${code}`);
+    expect(Object.keys(body).sort()).toEqual(["code", "people", "status"]);
+  });
+});
+
+describe("pond", () => {
+  const same = filler("same");
+  it("shows a pair only when both agreed and the album is real", async () => {
+    await pair(person("Ana", same), person("Ben", same));
+    await pair(person("Shy", same, { showInPond: false }), person("Ben", same));
+    const fake = [track("f", "Faker", "Fake Album", 50), ...filler("z")];
+    await pair(person("Ana", fake), person("Troll", [track("f", "Faker", "Fake Album", 50), ...filler("q")]));
+    const { body } = await request(app).get("/api/pond").expect(200);
+    expect(body.total).toBe(1);
+    expect(body.pairs.map((p: { people: { name: string }[] }) => p.people.map((x) => x.name))).toEqual([["Ana", "Ben"]]);
+    expect(JSON.stringify(body)).not.toMatch(/token|code/i);
+  });
+
+  it("pages through every pair once", async () => {
+    for (let i = 0; i < 26; i++) await pair(person(`P${i}`, same), person("Q", same));
+    const first = (await request(app).get("/api/pond")).body;
+    const second = (await request(app).get("/api/pond").query({ cursor: first.nextCursor }).expect(200)).body;
+    const ids = [...first.pairs, ...second.pairs].map((p: { id: number }) => p.id);
+    expect([first.pairs.length, second.pairs.length, new Set(ids).size, second.nextCursor]).toEqual([24, 2, 26, null]);
+    expect(ids).toEqual([...ids].sort((a, b) => b - a));
+  });
+});
+
+describe("removing", () => {
+  it("needs one of the two people's tokens and deletes everything", async () => {
+    const same = filler("same");
+    const { ticket, joinTicket } = await pair(person("Ana", same), person("Ben", same));
+    await request(app).delete(`/api/blends/${ticket.code}`).expect(403);
+    await request(app).delete(`/api/blends/${ticket.code}`).set("Authorization", "Bearer nope").expect(403);
+    await request(app).delete(`/api/blends/${ticket.code}`).set("Authorization", `Bearer ${joinTicket.token}`).expect(204);
+    await request(app).get(`/api/blends/${ticket.code}`).expect(404);
+    expect(await db.query("SELECT 1 FROM participant_tracks")).toEqual([]);
+  });
+});
+
+describe("bad input", () => {
+  const ok = person("Ana", filler("a"));
+  it.each([
+    ["no songs", { ...ok, tracks: [] }],
+    ["the same song 5 times", { ...ok, tracks: Array(5).fill(track("a", "b")) }],
+    ["blank name", { ...ok, name: " \u200b " }],
+    ["rude name", { ...ok, name: "fuck" }],
+    ["unknown duck part", { ...ok, duck: { ...ok.duck, body: "url(evil)" } }],
+    ["too many songs", { ...ok, tracks: filler("a", 401) }],
+    ["negative plays", { ...ok, tracks: [...filler("a"), track("a", "b", null, -1)] }],
+  ])("refuses %s", async (_label, body) => { await request(app).post("/api/blends").send(body).expect(400); });
+
+  it("handles odd text, broken JSON, and bad codes and cursors", async () => {
+    await create(person("Zoë 🦆", [track("a\u0000b", "'; DROP TABLE blends;--", "()", 1), ...filler("a")]));
+    await request(app).post("/api/blends").set("Content-Type", "application/json").send("{oops").expect(400);
+    await request(app).get("/api/blends/NOPE").expect(404);
+    await request(app).get("/api/pond?cursor=garbage").expect(400);
+    await request(app).get("/api/pond?cursor=2026-99-99 00:00:00%2B00_1").expect(400);
+    await request(app).get("/api/nope").expect(404);
+  });
+
+  it("limits how fast one visitor can create blends", async () => {
+    const strict = createApp(db, { catalog: fakeCatalog, writesPer10Min: 1 });
+    await request(strict).post("/api/blends").send(ok).expect(201);
+    await request(strict).post("/api/blends").send(ok).expect(429);
+  });
+});
