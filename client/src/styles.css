@@ -256,7 +256,8 @@ dialog { border: 0; padding: 0; color: var(--ink); }
 .story nav { display: flex; justify-content: space-between; width: min(560px, 100%); } .story nav .btn:disabled { visibility: hidden; }
 
 @media (max-width: 820px) {
-  .paint { background-image: var(--water-small); }
+  /* Starts 40px above the screen, so the strip behind a duck being dressed can fade into the very same water. */
+  .paint { top: -40px; height: calc(100lvh + 40px); background: var(--water-small) top / auto max(65vw, 100lvh + 40px); }
   .surfacing h1 { font-size: min(29.5vw, 22svh); line-height: .8; } .surfacing h1 span { display: block; }
   .surfacing { width: 100%; }
   .first b { font-size: min(9vw, 2.9rem); }
@@ -268,8 +269,12 @@ dialog { border: 0; padding: 0; color: var(--ink); }
   .reveal { padding-bottom: 60px; } .reveal .pair-art { max-width: 270px; }
   .totals tbody tr:first-child td { font-size: 1.55rem; }
   .dress { padding-top: 24px; gap: 0; }
-  .swatches { grid-template-columns: repeat(5, 50px); gap: 2px 8px; } .wardrobe { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wardrobe label > span { font-size: .875rem; }
-  .afloat { top: 0; z-index: 1; padding: 0; margin: 0 -20px; background: var(--water-small) center 30% / 300%; } .afloat .pair-art, .dress .solo { width: 100%; rotate: none; height: 26svh; margin: 8px 0; }
+  .swatches { grid-template-columns: repeat(5, 50px); gap: 2px 8px; } .wardrobe { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wardrobe label > span { font-size: .875rem; }
+  .afloat { top: 0; z-index: 1; padding: 0; margin: 0 -20px; }
+  /* Same water, same size as the page behind it. The faded top sits off screen once the duck sticks. */
+  .afloat::before { content: ""; position: absolute; inset: -40px 0 0; z-index: -1; background: var(--water-small) top / auto max(65vw, 100lvh + 40px);
+    -webkit-mask: linear-gradient(transparent, #000 40px); mask: linear-gradient(transparent, #000 40px); }
+  .afloat .pair-art, .dress .solo { width: 100%; rotate: none; height: 26svh; margin: 8px 0; }
 }
 @media (min-width: 821px) { .playlist { columns: 2; column-gap: 64px; } .playlist li { break-inside: avoid; } }
 @media (prefers-reduced-motion: reduce) {
