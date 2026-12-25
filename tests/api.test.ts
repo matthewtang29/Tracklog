@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
 import { spaceArtists } from "../server/blends.ts";
-import { migrate, openDb, openEmbedded, SQL, type Db } from "../server/db.ts";
+import { migrate, removeOldInvites, openDb, openEmbedded, SQL, type Db } from "../server/db.ts";
 import type { JoinInput, PlaylistTrack } from "../shared/types.ts";
 import { fakeCatalog, filler, person, track } from "./helpers.ts";
 
@@ -255,7 +255,10 @@ describe("bad input", () => {
     ["too many songs", { ...ok, tracks: filler("a", 100_001) }],
     ["an impossible date", { ...ok, tracks: [...filler("a"), track("a", "b", null, 1, { lastPlayed: "2026-02-31" })] }],
     ["negative plays", { ...ok, tracks: [...filler("a"), track("a", "b", null, -1)] }],
-  ])("refuses %s", async (_label, body) => { await request(app).post("/api/blends").send(body).expect(400); });
+  ])("refuses %s", async (_label, body) => {
+    await request(app).post("/api/blends").set("Content-Type", "application/json").set("Content-Encoding", "gzip")
+      .serialize((x) => x as unknown as string).send(gzipSync(JSON.stringify(body))).expect(400);
+  });
 
   it("handles odd text, broken JSON, and bad codes and cursors", async () => {
     await create(person("Zoë 🦆", [track("a\u0000b", "'; DROP TABLE blends;--", "()", 1), ...filler("a")]));
@@ -270,5 +273,33 @@ describe("bad input", () => {
     const strict = createApp(db, { catalog: fakeCatalog, writesPer10Min: 1 });
     await request(strict).post("/api/blends").send(ok).expect(201);
     await request(strict).post("/api/blends").send(ok).expect(429);
+  });
+});
+
+describe("running in public", () => {
+  it("counts visitors by the host's address header, so one can't use up another's tries", async () => {
+    const strict = createApp(db, { catalog: fakeCatalog, writesPer10Min: 1, ipHeader: "cf-connecting-ip" });
+    const from = (ip: string) => request(strict).post("/api/blends").set("cf-connecting-ip", ip).send(person("Ana", filler("a")));
+    expect([(await from("1.1.1.1")).status, (await from("1.1.1.1")).status, (await from("2.2.2.2")).status]).toEqual([201, 429, 201]);
+  });
+
+  it("refuses a small upload that unpacks into a huge one", async () => {
+    const res = await request(app).post("/api/blends").set("Content-Type", "application/json").set("Content-Encoding", "gzip")
+      .serialize((x) => x as unknown as string).send(gzipSync(Buffer.alloc(41 * 1024 * 1024, " ")));
+    expect(res.status).toBe(413);
+  });
+
+  it("saves many libraries sent at once, and a bad one doesn't block the rest", async () => {
+    const send = (body: object) => request(app).post("/api/blends").send(body);
+    const all = await Promise.all([send(person("Ana", filler("a"))), send({}), send(person("Ben", filler("b"))), send(person("Cy", filler("c")))]);
+    expect(all.map((r) => r.status)).toEqual([201, 400, 201, 201]);
+  });
+
+  it("deletes only invites that are over 30 days old", async () => {
+    await request(app).post("/api/blends").send(person("Old", filler("a")));
+    await db.query("UPDATE blends SET created_at = now() - interval '31 days'");
+    const fresh = (await request(app).post("/api/blends").send(person("New", filler("b")))).body;
+    await removeOldInvites(db);
+    expect((await db.query<{ code: string }>("SELECT code FROM blends")).map((b) => b.code)).toEqual([fresh.code]);
   });
 });

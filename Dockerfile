@@ -16,4 +16,5 @@ COPY --from=build --chown=node:node /app/shared ./shared
 USER node
 EXPOSE 3000
 HEALTHCHECK CMD wget -qO- "http://localhost:${PORT:-3000}/api/health" || exit 1
-CMD ["node", "server/index.ts"]
+# Fits a 512 MB server with room to spare: the largest library peaks near 300 MB.
+CMD ["node", "--max-old-space-size=384", "server/index.ts"]

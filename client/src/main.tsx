@@ -8,6 +8,7 @@ import { Edge, Shore } from "./components/Shore.tsx";
 import { BlendPage } from "./pages/BlendPage.tsx";
 import { PondPageView } from "./pages/Pond.tsx";
 import { PrivacyPage } from "./pages/Privacy.tsx";
+import { TermsPage } from "./pages/Terms.tsx";
 
 function App() {
   const { pathname, hash } = useLocation();
@@ -24,9 +25,10 @@ function App() {
         <Route path="/new" element={<Navigate to="/#blend" replace />} />
         <Route path="/b/:code" element={<BlendPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route path="*" element={<main><Shore last><h1>No ducks here</h1><p className="lead">That page doesn’t exist.</p><Link className="btn" to="/">Back to the pond</Link></Shore></main>} />
       </Routes>
-      <footer><Edge side="top" /><Link to="/privacy">Privacy</Link><span>Not affiliated with Apple or Spotify.</span></footer>
+      <footer><Edge side="top" /><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><span>Not affiliated with Apple or Spotify.</span></footer>
     </>
   );
 }

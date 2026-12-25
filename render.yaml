@@ -1,0 +1,14 @@
+# Render reads this file to set the site up: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: pondmates
+    runtime: docker
+    plan: free
+    region: ohio
+    healthCheckPath: /api/up
+    autoDeployTrigger: checksPass  # new versions go live only after GitHub's tests pass
+    envVars:
+      - key: DATABASE_URL
+        sync: false  # Render asks for it, so the password is never in the code
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip

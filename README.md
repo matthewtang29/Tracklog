@@ -23,6 +23,10 @@ npm run build && npm run test:e2e
 
 Or run it as it would be in production, with a real Postgres: `docker compose up --build`
 
+## Put it online
+
+[`render.yaml`](render.yaml) sets it up on Render's free plan, with a free Postgres on Neon. In Render choose **New > Blueprint**, pick this repo, and paste Neon's connection string when it asks for `DATABASE_URL`. Tables are created on the first start. Any host that runs a Dockerfile works too.
+
 ## How it works
 
 1. The first person creates a blend and gets a link with a random code. The friend opens it and joins. There are no accounts: each browser keeps a secret token, and the database stores only its hash.

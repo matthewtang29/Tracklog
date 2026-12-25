@@ -75,3 +75,7 @@ export async function migrate(db: Db): Promise<void> {
     await db.script(`${readFileSync(path(`./migrations/${file}`), "utf8")}\nINSERT INTO migrations (name) VALUES ('${file}');`);
   }
 }
+
+/** An invite nobody accepted in 30 days is deleted, with the library that came with it. */
+export const removeOldInvites = (db: Db) =>
+  db.query("DELETE FROM blends WHERE status = 'waiting' AND created_at < now() - interval '30 days'");

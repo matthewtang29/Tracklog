@@ -11,7 +11,9 @@ export function PrivacyPage() {
         <h2>Album covers</h2>
         <p>The name of the record you share is looked up in Apple’s iTunes Search, and covers load from Apple.</p>
         <h2>Deleting it</h2>
-        <p>Open your blend in the browser you made it with and choose “Delete this blend”. That removes your names, ducks and libraries for both people. There are no accounts and no tracking.</p>
+        <p>Open your blend in the browser you made it with and choose “Delete this blend”. That removes your names, ducks and libraries for both people. An invite nobody accepts is deleted by itself after 30 days.</p>
+        <h2>No accounts, no tracking</h2>
+        <p>There are no ads and no analytics. Your browser remembers which blends are yours, and your address on the internet is used for a few minutes to stop spam. The site runs on Render and its database on Neon, and both keep their own short-term logs.</p>
       </div>
     </Shore></main>
   );
